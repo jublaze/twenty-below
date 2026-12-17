@@ -26,6 +26,18 @@ Walk the town square. Rest at the inn, bank silver, buy supplies at the shop and
 
 The map records discoveries. A player who recognizes a landmark after a teleport should have an advantage. Every required route has a solution for both starting paths.
 
+## An old rhythm with room for surprises
+
+A step takes one key. A turn fits on one line of text. If you know your way around a 1980s dungeon crawl, you should feel at home by the first junction. Look closely on the way back. A place you remember may bear the consequences of a choice you made further down.
+
+Keep a reliable world with clues you can learn to read. Leave space for quiet, for curiosity and for the occasional terrible decision. Let players speed through familiar actions, inspect a roll or skip a camera sweep without losing a turn.
+
+## Who you become
+
+**Version 1.0 starts with Fighter and Wizard.** Pick a name and appearance, take a ready-made starting build if you like, then shape the adventurer through equipment, feats, skills and powers. Two Fighters should be able to disagree about the best way through a room.
+
+Design recruitment and advancement to accept more role-paths later. A room should ask what the hero can do. Any path with the right ability should get the same opportunity at the same cost. New paths should preserve existing characters and give returning players reasons to revisit familiar places.
+
 ## Development
 
 The intended architecture pairs a Rust simulation with a Godot client for Windows and Android. The first experiment will measure whether both targets can share the same turn results, camera sequence and save format economically.
