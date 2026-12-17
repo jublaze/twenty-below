@@ -1,0 +1,6 @@
+/.tools/
+/.private/
+/.local/
+/engine/target/
+/client/.godot/
+*.log
