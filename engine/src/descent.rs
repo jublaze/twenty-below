@@ -4,7 +4,7 @@ use super::*;
 // title / message at the waypost / dilemma / act of mercy / temptation / news in town
 pub const TALES: [[&str;6];21]=[
 ["","","","","",""],
-["The missing bell ringer","Pip is still below! Past the silver bell, follow the blue light. At the chain go east twice, then south. Look for a white lantern.","Pip hangs above the pit. A silver box hangs from the other end of the rope. Pip’s teeth play a merry tune.","Haul Pip up","Haul the box up","Pip is home and has sworn off bells until lunch."],
+["The missing bell ringer","Pip is still below! Go south from the keepsake past the hearth. Step into the blue ring. At the chain go east twice, then south. Look for a white lantern.","Pip hangs above the pit. A silver box hangs from the other end of the rope. Pip’s teeth play a merry tune.","Haul Pip up","Haul the box up","Pip is home and has sworn off bells until lunch."],
 ["The widow’s wedding","A widow waits under a white lamp. She paid for a wedding and got a funeral. Poor value, says she.","A ring lies in a drowned bell. A blue hand reaches for it. On the stone, a bride has carved two names.","Return the ring","Pocket the ring","Two shadows dance on the inn wall."],
 ["Face value","The mint stamps a living face on every coin. Find the lamp before the last face fades.","A press holds a warm coin. It wears Hal’s face and shouts for help. The tax man would be proud.","Break the stamp","Sell the coin","Hal has his voice again. We miss the quiet."],
 ["Room for one","The cage has room for one more. Look under the white light for the missing rider.","A tin porter sleeps beside a stack of cash boxes. He clutches a ticket marked HOME.","Send the porter","Send the boxes","The tin porter oils the lift each dawn."],
@@ -110,21 +110,14 @@ impl Game {
                 } else {
                     2
                 };
-                let bonus = if self.roll() + self.level + self.training[2] >= 15 {
+                let bonus = if self.roll() + self.skill(0) + self.training[2] >= 15 {
                     still
                 } else {
                     0
                 };
                 let dc = 15 + self.journey.cold_checks;
                 let die = self.roll();
-                let fort =
-                    die + if self.wizard {
-                        1 + self.level / 3
-                    } else {
-                        3 + self.level / 2
-                    } + self.training[1] / 2
-                        + bonus
-                        + self.cloak;
+                let fort = die + self.fort() + bonus + self.cloak;
                 self.journey.cold_checks += 1;
                 if fort < dc {
                     if self.journey.guard {
@@ -201,6 +194,12 @@ impl Game {
     }
     pub fn rest_turn(&mut self) -> String {
         self.advance();
+        if !self.health.dying {
+            if let Some(report) = self.patrol(true) {
+                self.prev = self.pos;
+                return report;
+            }
+        }
         self.hint()
     }
     pub fn town_milestone(&self) -> usize {
@@ -213,7 +212,11 @@ impl Game {
         let next = cadence.saturating_sub(self.journey.cold);
         let mut ledger = vec![];
         for n in 1..=20 {
-            if self.journey.choices[n] > 0 || self.journey.leads[n] || self.floors[n].drank {
+            if self.journey.choices[n] > 0
+                || self.journey.leads[n]
+                || self.floors[n].drank
+                || self.hero.finds[n]
+            {
                 ledger.push(json!([
                     n,
                     TALES[n][0],
@@ -222,7 +225,12 @@ impl Game {
                     } else {
                         text(TALES[n][1])
                     },
-                    self.floors[n].drank
+                    self.floors[n].drank,
+                    if self.hero.finds[n] {
+                        heroes::RELICS[n - 1].0
+                    } else {
+                        ""
+                    }
                 ]))
             }
         }

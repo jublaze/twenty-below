@@ -8,6 +8,7 @@ const ICE = 0x61ecff
 var gate: Node3D
 var bell: Node3D
 var purse: Node3D
+var relic:Node3D
 var lights: Array[OmniLight3D] = []
 var rng := RandomNumberGenerator.new()
 var paints := {}
@@ -297,11 +298,40 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 				for j in 17:
 					box(self,p+Vector3(rng.randf_range(-1,1),rng.randf_range(0.2,2.5),rng.randf_range(-1,1)),Vector3(0.035,0.11,0.035),ICE,true)
 				glow_at(p+Vector3.UP,ICE,6,6)
-			if mark in ["B","V"]:
-				var offset := Vector3(1.32,0,0) if mark=="B" else Vector3(0,0,1.5)
+			if mark=="O":
+				relic=anchor(p+Vector3(-1.42,0,-1.42))
+				cylinder(relic,Vector3.UP*0.55,0.34,0.23,1.10,0x424054)
+				for height in [0.11,0.92,1.07]:
+					cylinder(relic,Vector3.UP*height,0.32,0.32,0.037,GOLD)
+				var hue:int=[0xffae35,0x91dcff,0x67ffe1,0xeb7771,0x90b2ff,0xd591ff][(depth-1)%6]
+				for j in 2:
+					var wheel:=TorusMesh.new()
+					wheel.inner_radius=0.283+j*0.06
+					wheel.outer_radius=wheel.inner_radius+0.02
+					part(relic,wheel,Vector3.UP*1.52,GOLD).rotation=Vector3(1.4,j*1.57,0.31)
+				for j in 9:
+					var angle:=j*TAU/9
+					var point:=Vector3(cos(angle)*0.29,1.52+sin(angle)*0.29,0)
+					box(relic,point,Vector3.ONE*0.043,hue,true).rotation.z=angle
+				box(relic,Vector3.UP*1.52,Vector3.ONE*0.188,hue,true).rotation=Vector3(0.81,0,0.66)
+				glow_at(relic.position+Vector3.UP*1.6,hue,1.1,3)
+			if mark=="V":
+				purse=anchor(p+Vector3(0,0,1.44))
+				box(purse,Vector3.UP*0.47,Vector3(1.21,0.76,0.77),0x713736)
+				cylinder(purse,Vector3.UP*0.84,0.39,0.39,1.2,0x904834).rotation.z=PI/2
+				for strap in [-0.51,0,0.51]:
+					cylinder(purse,Vector3(strap,0.84,0),0.403,0.403,0.071,GOLD).rotation.z=PI/2
+					box(purse,Vector3(strap,0.475,0),Vector3(0.072,0.8,0.796),GOLD)
+				for h in [0.14,0.78]:
+					box(purse,Vector3.UP*h,Vector3(1.24,0.062,0.81),GOLD)
+				box(purse,Vector3.UP*0.67,Vector3(0.19,0.21,0.851),GOLD)
+				box(purse,Vector3.UP*0.67,Vector3(0.068,0.079,0.86),ICE,true)
+				glow_at(purse.position+Vector3.UP*1.6,0xffbe64,1.57,3)
+			if mark=="B":
+				var offset := Vector3(1.32,0,0)
 				var obj := anchor(p+offset)
 				cylinder(self,p+offset+Vector3.UP*0.60,0.44,0.31,1.20,0x778493)
-				cylinder(obj,Vector3.UP*1.39,0.255,0.13,0.36,0x9eaeb9 if mark=="B" else GOLD)
+				cylinder(obj,Vector3.UP*1.39,0.255,0.13,0.36,0x9eaeb9)
 				if mark=="B":
 					cylinder(obj,Vector3.UP*1.25,0.30,0.26,0.09,0xc8d9e4)
 					cylinder(obj,Vector3.UP*1.54,0.15,0.09,0.13,0xc8d9e4)
@@ -311,14 +341,36 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 					part(obj,handle,Vector3.UP*1.68,GOLD).rotation.z=PI/2
 				cylinder(obj,Vector3.UP*1.58,0.05,0.06,0.1,GOLD)
 				glow_at(p+offset+Vector3.UP*2.1,0xffdd8f,0.55,4)
-				if mark=="B":
-					bell=obj
-				else:
-					purse=obj
+				bell=obj
 	batch()
+
+static var folk:ImageTexture
+
+func resident_sprite(parent:Node3D,index:int)->bool:
+	if not folk:
+		var art:=Image.load_from_file(ProjectSettings.globalize_path("res://townsfolk.png"))
+		if not art or art.is_empty():return false
+		art.generate_mipmaps()
+		folk=ImageTexture.create_from_image(art)
+	var actor:=Sprite3D.new()
+	actor.texture=folk
+	actor.region_enabled=true
+	var size:=folk.get_size()/Vector2(4,2)
+	var height:=1.87 if index in [0,2,5] else 1.75
+	actor.region_rect=Rect2(Vector2(index%4,floori(index/4.0))*size+Vector2(8,2),size-Vector2(16,4))
+	actor.pixel_size=height/(size.y-4)
+	actor.position.y=height*0.5
+	actor.billboard=BaseMaterial3D.BILLBOARD_FIXED_Y
+	actor.alpha_cut=SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+	actor.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	parent.add_child(actor)
+	parent.set_meta("citizen",true)
+	return true
 
 func model(key: String, p: Vector3) -> Node3D:
 	var root := anchor(p)
+	if (key.begins_with("local") or key=="pip") and resident_sprite(root,6 if key=="pip" else int(key.right(1))):
+		return root
 	var path := ProjectSettings.globalize_path("res://../.private/"+key+".glb")
 	if FileAccess.file_exists(path) and not OS.get_cmdline_user_args().has("--standins"):
 		var doc := GLTFDocument.new()

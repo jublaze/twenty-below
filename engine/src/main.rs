@@ -1,8 +1,10 @@
 mod data;
 mod descent;
 use descent::*;
+mod heroes;
 mod rules;
 use data::*;
+use heroes::Hero;
 use rules::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -30,6 +32,8 @@ struct Floor {
 #[derive(Clone, Serialize, Deserialize)]
 struct Game {
     version: u8,
+    #[serde(default)]
+    hero: Hero,
     #[serde(default)]
     journey: Journey,
     name: String,
@@ -75,7 +79,8 @@ fn text(s: &str) -> String {
 impl Game {
     fn new(name: String, wizard: bool, look: usize, seed: u64) -> Self {
         let mut g = Self {
-            version: 2,
+            version: 3,
+            hero: Hero::start(wizard),
             journey: Journey {
                 path: text(if wizard { "wizard" } else { "fighter" }),
                 visits: vec!['I'],
@@ -106,7 +111,7 @@ impl Game {
             fatigue: 0,
             casts: Vec::new(),
             health: Damage::default(),
-            conviction: 2,
+            conviction: 3,
             rng: seed,
             foe: None,
             floors: vec![Floor::default(); 21],
@@ -120,21 +125,31 @@ impl Game {
         g
     }
     fn valid(&self) -> bool {
-        self.version == 2
+        self.version == 3
+            && self.hero.valid()
+            && (1..=6).contains(&self.wealth)
+            && self.bank >= 0
+            && self.bank <= 900_000_000
             && self.journey.path == if self.wizard { "wizard" } else { "fighter" }
             && self.journey.last_news <= 20
-            && (0..=3).contains(&self.cloak)
+            && (0..=4).contains(&self.cloak)
             && self.depth <= 20
             && self.bells <= 20
             && self.depth <= self.bells + 1
             && self
                 .foe
                 .as_ref()
-                .is_none_or(|f| f.kind < 15 && (1..=20).contains(&f.level))
+                .is_none_or(|f| f.kind < 19 && (1..=20).contains(&f.level))
             && self.heading < 4
             && self.floors.len() == 21
-            && (0..=3).contains(&self.weapon)
-            && (0..=3).contains(&self.armor)
+            && self.floors.iter().all(|floor| {
+                floor
+                    .foe
+                    .as_ref()
+                    .is_none_or(|f| f.kind < 19 && (1..=20).contains(&f.level))
+            })
+            && (0..=4).contains(&self.weapon)
+            && (0..=4).contains(&self.armor)
             && self.tile() != '#'
             && self.look <= 4
             && (1..=20).contains(&self.level)
@@ -176,7 +191,9 @@ impl Game {
     fn clock(&mut self, mins: u64) {
         let before = self.minutes / 1440;
         self.minutes += mins;
-        self.bank += ((self.minutes / 1440 - before) as i32) * self.wealth;
+        for _ in before..self.minutes / 1440 {
+            self.payday()
+        }
     }
     fn advance(&mut self) {
         self.turn += 1;
@@ -227,21 +244,31 @@ impl Game {
             .max(1)
     }
     fn tough(&self) -> i32 {
-        (if self.wizard { 1 } else { 3 }) + self.armor * 2 + (self.training[1] + 2) / 3
+        self.scores()[2]
+            + if self.wizard { 0 } else { 2 }
+            + self.armor * 2
+            + (self.training[1] + 2) / 3
     }
     fn defence(&self) -> i32 {
-        12 + self.level * 3 / 4 + self.training[1] / 2 - self.health.penalty() - self.fatigue
+        10 + self.scores()[1]
+            + self.hero.shield
+            + i32::from(self.hero.feat == 0)
+            + self.level * 3 / 4
+            + self.training[1] / 2
+            - self.health.penalty()
+            - self.fatigue
     }
     fn attack(&self) -> i32 {
-        3 + self.level + (self.training[0] + 2) / 3 - self.health.penalty() - self.fatigue
+        1 + self.scores()[1] + self.combat_base() + self.weapon / 2 + (self.training[0] + 2) / 3
+            - self.health.penalty()
+            - self.fatigue
     }
     fn power_cost(&self) -> bool {
         self.fatigue < 3 && !self.health.disabled
     }
     fn power(&mut self) -> String {
         let roll = self.roll();
-        let will = (if self.wizard { 4 } else { 2 }) + self.level / 2 + (self.training[2] + 1) / 2
-            - self.health.penalty();
+        let will = self.will() - self.health.penalty();
         self.casts
             .retain(|&time| self.minutes.saturating_sub(time) < 60);
         let dc = 12 + self.level / 2 + self.fatigue + self.casts.len() as i32;
@@ -252,6 +279,7 @@ impl Game {
         format!("Will {roll}+{will} vs {dc}  |  fatigue {}/4", self.fatigue)
     }
     fn arrive(&mut self, d: usize) {
+        self.hero.danger = 0;
         self.depth = d;
         self.journey.lost = false;
         if d == 0 {
@@ -283,7 +311,7 @@ impl Game {
         self.warm();
         self.heat = 100;
         self.fatigue = 0;
-        self.conviction = 2 + self.level / 5;
+        self.conviction = self.max_conviction();
     }
     fn fight(&mut self, cmd: &str) -> String {
         if cmd == "retreat" {
@@ -291,9 +319,10 @@ impl Game {
             if foe.keeper {
                 self.floors[self.depth].foe = Some(foe)
             }
+            self.hero.danger = 0;
             self.pos = self.prev;
             self.advance();
-            return text("You fall back one square. The warden remembers its injuries.");
+            return text("You break away. Warden wounds will last.");
         }
         if cmd == "power" && !self.power_cost() {
             return text("Too weary. Strike, recover or retreat.");
@@ -333,7 +362,7 @@ impl Game {
             }
             let atk = self.attack()
                 + if fire {
-                    3
+                    1 + self.scores()[3] + (self.level + 1) / 2
                 } else if drive {
                     if self.training[0] >= 3 {
                         0
@@ -356,9 +385,12 @@ impl Game {
             summary.push_str(&format!("You {roll}{atk:+} vs {defense}"));
             if hits(roll, atk, defense) {
                 let damage = if fire {
-                    5 + self.level / 3 + if self.training[0] >= 3 { 2 } else { 0 }
+                    3 + self.scores()[4]
+                        + self.weapon / 2
+                        + self.level / 3
+                        + if self.training[0] >= 3 { 2 } else { 0 }
                 } else {
-                    (if self.wizard { 1 } else { 3 })
+                    1 + self.scores()[0]
                         + self.weapon
                         + self.training[0] / 3
                         + if drive { 4 } else { 0 }
@@ -371,7 +403,15 @@ impl Game {
                 self.log.push(format!("{summary}   {save}"));
                 summary.push_str(&format!("  •  {}", f.track.label()));
                 if f.track.disabled || f.track.dying {
-                    let loot = 6 + f.level * 2;
+                    self.hero.victories += 1;
+                    if !f.keeper {
+                        self.hero.hunts += 1;
+                    }
+                    let loot = if f.keeper {
+                        6 + f.level * 2
+                    } else {
+                        4 + f.level
+                    };
                     self.silver += loot;
                     let floor = &mut self.floors[self.depth];
                     if f.keeper {
@@ -385,7 +425,7 @@ impl Game {
                         if f.keeper {
                             "Find the silver bell."
                         } else {
-                            "The passage is safe."
+                            "Hunt credited. More may come."
                         }
                     );
                 }
@@ -404,7 +444,11 @@ impl Game {
                     self.silver = (self.silver - 2).max(0);
                     self.log.push(text("Cutpurse: up to 2 silver lost."))
                 }
-                4 | 7 | 8 | 12 => {
+                15 => {
+                    self.food = (self.food - 1).max(0);
+                    self.log.push(text("Gnaw! A ration is lost."))
+                }
+                4 | 7 | 8 | 12 | 17 | 18 => {
                     self.fatigue = (self.fatigue + 1).min(4);
                     self.log.push(text("Dread: one fatigue."))
                 }
@@ -436,7 +480,7 @@ impl Game {
                 bonus,
                 f.damage
                     + if roll == 20 { 3 } else { 0 }
-                    + if special && matches!(f.kind, 2 | 6 | 9 | 10 | 11) {
+                    + if special && matches!(f.kind, 2 | 6 | 9 | 10 | 11 | 16) {
                         3
                     } else {
                         0
@@ -464,8 +508,8 @@ impl Game {
             'P' => "The Kindling Shop  /  Gear and provisions. East to the square.",
             'A' => "The vault  /  Silver here survives a fall. West to the square.",
             'S' if d == 0 => "The well  /  Descend into the ice, or turn north for town.",
-            'S' => "The lift returns to town. Open it to head home or choose a depth.",
-            'K' if d == 1 => "The silver bell is east. A cold hearth stands on the way.",
+            'S' => "The stair climbs one floor. Wait here to hunt.",
+            'K' if d == 1 => "East to the hearth. The brass compass knows the way to the bell.",
             'K' => "The warden has fallen. Find the bell on this floor.",
             'J' if d == 1 => "A frozen rope leads south. A fountain sings to the east.",
             'J' => "A knot in the rope marks the road to the warden. Try your map.",
@@ -482,11 +526,12 @@ impl Game {
             'B' if !f.cleared => "A knot seals the bell. Defeat the warden first.",
             'B' => "The silver bell hangs by a single thread. Take it?",
             'L' if !f.gate => "You remember this chain. Pull it to call the lift.",
-            'L' => "The chain goes all the way to town. Use it to leave.",
+            'L' => "Pull the chain to climb. Every fifth chain runs home.",
             'G' => "The grille has risen. North to the stair.",
             'U' if !f.lit => "Frost seals the hearth. Light it to warm this floor.",
             'U' => "The embers are still warm. Rest your hands.",
-            'V' if !f.cache => "A purse in the ice. Take it?",
+            'V' if !f.cache => "A brass coffer in the ice. Take it?",
+            'O' if !self.hero.finds[d] => "A keepsake on a stand. Claim it?",
             'C' => "The stones are clawed. This is a hunting ground.",
             'D' if !f.riddle => "Two bells guard a little lock. Inspect them.",
             'R' => "A brass mirror reflects corridors you have never seen. Look closer?",
@@ -533,10 +578,12 @@ impl Game {
         let f = &mut self.floors[d];
         match tile {
             'K' if !f.cleared => {
+                self.hero.danger = 0;
                 self.foe = Some(f.foe.take().unwrap_or_else(|| Foe::new(d as i32, true)));
                 return text("The warden bars the way. Strike, guard, rally or retreat.");
             }
             'C' if !f.side => {
+                self.hero.danger = 0;
                 f.side = true;
                 self.foe = Some(Foe::new(d as i32, false));
                 return text("An outcast breaks from the ice!");
@@ -544,7 +591,7 @@ impl Game {
             'X' if !f.trap.contains(&q) => {
                 f.trap.push(q);
                 let roll = self.roll();
-                if roll + self.training[2] + 3 < 13 {
+                if roll + self.reflex() + self.skill(1) / 2 < 13 {
                     self.heading = (self.heading + 2) % 4;
                     self.heat = (self.heat - 24).max(0);
                     return text(
@@ -564,12 +611,7 @@ impl Game {
             }
             _ => {}
         }
-        if d > 1 && tile == '.' && !self.floors[d].fought && self.roll() == 1 && self.roll() < 5 {
-            self.floors[d].fought = true;
-            self.foe = Some(Foe::new(d as i32, false));
-            return text("Something has followed your footsteps.");
-        }
-        self.hint()
+        self.patrol(false).unwrap_or_else(|| self.hint())
     }
     fn open(&mut self, menu: &str) -> String {
         self.menu = menu.into();
@@ -578,6 +620,7 @@ impl Game {
     fn interact(&mut self) -> String {
         let d = self.depth;
         match self.tile() {
+            'O' => self.treasure(),
             'I' => self.open("Inn"),
             'H' => self.open("Shrine"),
             'P' => self.open("Shop"),
@@ -662,12 +705,12 @@ impl Game {
         }
     }
     fn shop(&mut self, cmd: &str) -> String {
+        if let Some(i) = heroes::KEYS.iter().position(|&s| s == cmd) {
+            return self.buy(i);
+        }
         let (price, label) = match cmd {
             "supplies" => (3, "3 rations and 3 waters"),
             "bandage" => (4, "a bandage"),
-            "weapon" if self.weapon < 3 => (10 + 15 * self.weapon, "a better blade"),
-            "armor" if self.armor < 3 => (12 + 18 * self.armor, "better armor"),
-            "cloak" if self.cloak < 3 => (14 + 18 * self.cloak, "a warmer coat"),
             _ => return text("Already at maximum."),
         };
         if self.silver < price {
@@ -679,10 +722,7 @@ impl Game {
                 self.food += 3;
                 self.water += 3
             }
-            "bandage" => self.bandages += 1,
-            "weapon" => self.weapon += 1,
-            "armor" => self.armor += 1,
-            _ => self.cloak += 1,
+            _ => self.bandages += 1,
         }
         format!("Bought {label} for {price} silver.")
     }
@@ -708,8 +748,9 @@ impl Game {
                 )
             }
             ("Bank", "deposit") => {
-                self.bank += self.silver;
-                self.silver = 0;
+                let amount = self.silver.min((900_000_000 - self.bank).max(0));
+                self.bank += amount;
+                self.silver -= amount;
                 text("Your purse is safe.")
             }
             ("Bank", "withdraw") => {
@@ -731,6 +772,14 @@ impl Game {
             ("Shrine", "might" | "ward" | "lore")
                 if self.level <= self.bells as i32 && self.level < 20 =>
             {
+                let need = self.hunt_goal();
+                if self.hero.hunts < need {
+                    return format!(
+                        "Hunt {} more wanderers. Wait at a dungeon stair to draw them out.",
+                        need - self.hero.hunts
+                    );
+                }
+                self.hero.hunts -= need;
                 let i = match cmd {
                     "might" => 0,
                     "ward" => 1,
@@ -742,13 +791,11 @@ impl Game {
                 self.restore();
                 format!("Level {}. Your vows are remembered.", self.level)
             }
-            ("Lift", "town") if d > 0 => {
-                self.arrive(0);
-                text("The cage climbs into morning. North to the square, then north to the shrine.")
-            }
+            ("Lift", "town") if self.express() => self.ascend(),
+            ("Lift", "up") if d > 0 => self.ascend(),
             ("Lift", _) if cmd.starts_with("floor ") => {
                 let dest = cmd[6..].parse::<usize>().unwrap_or(0);
-                if dest == 0 || dest > (self.bells + 1).min(20) {
+                if (d > 0 && dest != d + 1) || dest == 0 || dest > (self.bells + 1).min(20) {
                     return text("The lift cannot reach that floor.");
                 }
                 self.arrive(dest);
@@ -785,8 +832,8 @@ impl Game {
             ("Return", "recall") => {
                 let cost = self.silver / 4;
                 self.silver -= cost;
-                self.arrive(0);
-                format!("The ferryman takes {cost} silver. You keep the bell.")
+                let msg = self.ascend();
+                format!("Paid {cost} silver. {msg}")
             }
             _ => text("That choice is unavailable."),
         }
@@ -877,6 +924,7 @@ impl Game {
         let o = obj.as_object_mut().unwrap();
         o.remove("floors");
         o.remove("rng");
+        o.insert("sheet".into(), self.sheet());
         o.insert("extra".into(), self.extra_view());
         let d = self.depth;
         if d > 0 {
@@ -900,13 +948,25 @@ impl Save {
                 floor.seen.retain(|p| p[0] >= 0 && p[1] >= 0);
             }
         }
+        if g.version == 2 {
+            g.version = 3;
+            g.hero = Hero::start(g.wizard);
+            if g.bells >= g.level as usize {
+                g.hero.hunts = g.hunt_goal()
+            }
+        }
         g.valid().then_some(g)
     }
     fn load_with_backup(&self) -> Option<Game> {
         let hero = self.read()?;
         let bytes = fs::read(&self.0).ok()?;
-        if serde_json::from_slice::<Value>(&bytes).ok()?["version"] == 1 {
-            let archive = self.0.with_extension("before-1.0.json");
+        let old = serde_json::from_slice::<Value>(&bytes).ok()?["version"].as_u64()?;
+        if old < 3 {
+            let archive = self.0.with_extension(if old == 1 {
+                "before-1.0.json"
+            } else {
+                "before-1.1.json"
+            });
             if !archive.exists() {
                 let mut backup = fs::File::create_new(archive).ok()?;
                 backup.write_all(&bytes).ok()?;
@@ -952,7 +1012,7 @@ fn main() -> io::Result<()> {
             json!({"slots":list})
         } else {
             let mut msg = None;
-            if matches!(verb, "new" | "load") {
+            if matches!(verb, "new" | "forge" | "load") {
                 let i = parts
                     .next()
                     .and_then(|s| s.parse::<usize>().ok())
@@ -969,22 +1029,35 @@ fn main() -> io::Result<()> {
                         .and_then(|s| s.parse::<usize>().ok())
                         .unwrap_or(0)
                         .min(4);
+                    let hero = if verb == "forge" {
+                        Hero::custom(wizard, parts.next().unwrap_or(""))
+                    } else {
+                        Some(Hero::start(wizard))
+                    };
                     let name: String = parts
                         .collect::<Vec<_>>()
                         .join(" ")
                         .chars()
                         .take(16)
                         .collect();
-                    let seed = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap()
-                        .as_nanos() as u64;
-                    Some(Game::new(
-                        if name.is_empty() { text("Ash") } else { name },
-                        wizard,
-                        look,
-                        seed,
-                    ))
+                    let seed = if std::env::args_os().nth(2).is_some_and(|v| v == "--trial") {
+                        338
+                    } else {
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap()
+                            .as_nanos() as u64
+                    };
+                    hero.map(|hero| {
+                        let mut g = Game::new(
+                            if name.is_empty() { text("Ash") } else { name },
+                            wizard,
+                            look,
+                            seed,
+                        );
+                        g.hero = hero;
+                        g
+                    })
                 };
                 active = game.map(|g| (save, g));
             } else if let Some((_, g)) = &mut active {

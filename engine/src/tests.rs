@@ -64,10 +64,10 @@ fn connected() {
         for row in g.map() {
             assert_eq!(row.len(), g.map()[0].len())
         }
-        for c in ['B', 'K', 'F', 'U'] {
+        for c in ['B', 'K', 'F', 'U', 'O'] {
             route(&g, c);
         }
-        for c in ['B', 'K', 'F', 'S', 'U', 'T', 'L'] {
+        for c in ['B', 'K', 'F', 'S', 'U', 'T', 'L', 'O'] {
             assert_eq!(
                 g.map().iter().map(|s| s.matches(c).count()).sum::<usize>(),
                 1
@@ -90,10 +90,10 @@ fn expedition() {
                 g.apply("close");
                 go(&mut g, 'P');
                 g.apply("use");
-                for c in ["armor", "weapon", "cloak"] {
+                for c in ["armor", "cloak", "shield", "weapon", "ring", "boots"] {
                     g.apply(c);
                 }
-                if g.food < 3 || g.water < 3 {
+                if g.food < 5 || g.water < 5 {
                     g.apply("supplies");
                 }
                 if g.bandages < 2 {
@@ -104,6 +104,22 @@ fn expedition() {
                 g.apply("use");
                 g.apply(&format!("floor {d}"));
                 assert_eq!(g.depth, d);
+                while g.depth > 0 && g.hero.hunts < g.hunt_goal() {
+                    g.apply("wait");
+                    while g.foe.is_some() {
+                        g.apply(if g.health.disabled && g.conviction > 0 {
+                            "rally"
+                        } else if g.power_cost() {
+                            "power"
+                        } else {
+                            "attack"
+                        });
+                    }
+                }
+                if g.depth == 0 {
+                    g.apply("close");
+                    continue;
+                }
                 if !go(&mut g, 'K') || !go(&mut g, 'B') {
                     continue;
                 }
@@ -112,7 +128,11 @@ fn expedition() {
                 g.apply("close");
                 if go(&mut g, 'S') {
                     g.apply("use");
-                    g.apply("town");
+                    g.apply("up");
+                    while g.depth > 0 {
+                        g.apply("use");
+                        g.apply("up");
+                    }
                 }
                 assert_eq!(g.depth, 0);
                 go(&mut g, 'H');
@@ -380,7 +400,196 @@ fn first_fight_sample() {
                 wins += 1;
             }
         }
-        println!("Starter dagger vs warden, wizard={wizard}: {wins}/400 victories");
+        println!("Starting kit vs warden, wizard={wizard}: {wins}/400 victories");
         assert!(wins >= 100 && wins < 400);
     }
+}
+#[test]
+fn humans_have_choice_and_role_progression() {
+    for invalid in [
+        "2,2",
+        "5,5,0,0,0,0,0,0",
+        "1,1,1,1,1,1,5,0",
+        "0,1,2,1,2,0,0,-1",
+        "6,0,0,0,0,0,0,0",
+    ] {
+        assert!(Hero::custom(false, invalid).is_none());
+    }
+    for wizard in [false, true] {
+        let mut g = Game::new("Oak".into(), wizard, 0, 42);
+        assert_eq!(
+            g.sheet()["gear"][0]["name"],
+            if wizard { "Ash staff" } else { "Short sword" }
+        );
+        assert_eq!(
+            g.sheet()["skills"].as_array().unwrap().len(),
+            if wizard { 7 } else { 5 }
+        );
+        let (will, fort, reflex, defense) = (g.will(), g.fort(), g.reflex(), g.defence());
+        g.hero.feat = 2;
+        assert_eq!(g.fort(), fort + 2);
+        assert_eq!(g.defence(), defense - 1);
+        g.hero.feat = 3;
+        assert_eq!(g.will(), will + 2);
+        g.hero.feat = 4;
+        assert_eq!(g.reflex(), reflex + 2);
+        g.level = 20;
+        assert_eq!(g.combat_base(), if wizard { 10 } else { 20 });
+        assert_eq!(g.max_conviction(), 12);
+        assert_eq!(g.scores().iter().sum::<i32>(), 9);
+        assert_eq!(g.sheet()["skills"][0][1], 23);
+    }
+}
+#[test]
+fn midnight_interest_and_remainder() {
+    let mut g = Game::new("Oak".into(), false, 0, 42);
+    g.bank = 100;
+    assert_eq!(g.rate(), 50);
+    g.clock(959);
+    assert_eq!(g.bank, 100);
+    g.clock(1);
+    assert_eq!((g.bank, g.hero.pennies), (101, 5000));
+    g.clock(1440);
+    assert_eq!((g.bank, g.hero.pennies), (103, 50));
+    g.hero.feat = 1;
+    assert_eq!(g.rate(), 74);
+    g.hero = Hero::custom(false, "1,1,1,1,1,1,1,1").unwrap();
+    assert_eq!((g.wealth_score(), g.rate()), (10, 89));
+    g.cloak = 4;
+    assert_eq!(g.rate(), 119);
+    let mut copy = g.clone();
+    g.clock(1440 * 5);
+    for _ in 0..5 {
+        copy.clock(1440)
+    }
+    assert_eq!((g.bank, g.hero.pennies), (copy.bank, copy.hero.pennies));
+}
+#[test]
+fn six_slots_escalate_and_cap() {
+    let mut g = Game::new("Ash".into(), true, 0, 42);
+    g.silver = 5000;
+    g.open("Shop");
+    for (i, key) in heroes::KEYS.iter().enumerate() {
+        let mut prev = 0;
+        for tier in 1..=4 {
+            let before = g.silver;
+            let price = g.price(i);
+            g.apply(key);
+            assert_eq!((g.tier(i), before - g.silver), (tier, price));
+            assert!(price > prev);
+            prev = price;
+        }
+        let before = g.silver;
+        g.apply(key);
+        assert_eq!(g.silver, before);
+    }
+    assert_eq!(g.scores()[5], 2);
+    assert!(g.valid());
+}
+#[test]
+fn patrols_return_even_on_first_floor_and_respect_base_levels() {
+    let mut kinds = std::collections::HashSet::new();
+    let mut g = Game::new("Ash".into(), true, 0, 551);
+    g.arrive(1);
+    g.pos = find(g.map(), 'J');
+    for _ in 0..50 {
+        let mut steps = 0;
+        while g.foe.is_none() {
+            g.patrol(false);
+            steps += 1;
+            assert!(steps <= 13)
+        }
+        let f = g.foe.take().unwrap();
+        assert!(!f.keeper && f.level <= 2);
+        kinds.insert(f.kind);
+    }
+    assert!(kinds.len() > 4);
+    assert_eq!(g.hero.patrols, 50);
+    assert!(!rules::roster(1, 1).contains(&16));
+    for i in 0..19 {
+        assert!(rules::roster(19, 20).contains(&i));
+    }
+    g.arrive(1);
+    for _ in 0..5 {
+        if g.foe.is_none() {
+            g.apply("wait");
+        }
+    }
+    assert!(g.foe.is_some());
+}
+#[test]
+fn cannot_skip_stops_or_double_spend_marks() {
+    let mut g = Game::new("Ash".into(), false, 0, 9);
+    g.bells = 9;
+    g.arrive(7);
+    for cmd in ["use", "town", "floor 1"] {
+        g.apply(cmd);
+    }
+    assert_eq!(g.depth, 7);
+    g.apply("up");
+    assert_eq!((g.depth, g.tile()), (6, 'L'));
+    g.apply("recall");
+    g.apply("recall");
+    assert_eq!(g.depth, 5);
+    g.apply("use");
+    g.apply("town");
+    assert_eq!(g.depth, 0);
+    g.level = 2;
+    g.open("Shrine");
+    g.apply("ward");
+    assert_eq!(g.level, 2);
+    g.hero.hunts = 1;
+    g.apply("ward");
+    g.apply("ward");
+    assert_eq!((g.level, g.hero.hunts), (3, 0));
+}
+#[test]
+fn twenty_distinct_finds_cannot_be_reclaimed() {
+    let mut g = Game::new("Ash".into(), false, 0, 9);
+    for d in 1..=20 {
+        g.arrive(d);
+        g.pos = find(g.map(), 'O');
+        g.apply("use");
+        assert_eq!(g.menu, "Treasure");
+        g.apply("close");
+        let before = (g.silver, g.conviction, g.hero.relics.len());
+        g.apply("use");
+        assert_eq!(before, (g.silver, g.conviction, d));
+    }
+    assert_eq!(
+        g.hero
+            .relics
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        20
+    );
+    assert_eq!(g.extra_view()["ledger"][0][4], heroes::RELICS[0].0);
+}
+#[test]
+fn v10_preserves_old_save_and_progress() {
+    let mut g = Game::new("Moss".into(), true, 2, 81);
+    g.level = 5;
+    g.bells = 5;
+    g.arrive(5);
+    g.weapon = 3;
+    g.bank = 240;
+    g.foe = Some(Foe::new(5, true));
+    let mut data = serde_json::to_value(&g).unwrap();
+    data["version"] = json!(2);
+    data.as_object_mut().unwrap().remove("hero");
+    let file = Save(std::env::temp_dir().join(format!("below-v10-{}.json", std::process::id())));
+    let bytes = serde_json::to_vec(&data).unwrap();
+    fs::write(&file.0, &bytes).unwrap();
+    let copy = file.load_with_backup().unwrap();
+    assert_eq!(
+        (copy.version, copy.weapon, copy.bank, copy.pos),
+        (3, 3, 240, g.pos)
+    );
+    assert_eq!(copy.hero.hunts, copy.hunt_goal());
+    assert_eq!(copy.foe.unwrap().level, 5);
+    let backup = file.0.with_extension("before-1.1.json");
+    assert_eq!(fs::read(&backup).unwrap(), bytes);
+    fs::remove_file(backup).unwrap();
+    fs::remove_file(file.0).unwrap();
 }

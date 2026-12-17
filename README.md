@@ -2,9 +2,11 @@
 
 *At the town well, the water runs uphill. Twenty floors below, something has started ringing the bell.*
 
-**Windows x64 · Let There Be Thaw 1.0.** Choose a Fighter or Wizard. Descend into a single original dungeon, win back twenty bells, then ring them at the shrine in Hearthcross. The campaign is playable from character creation to the ending.
+**Windows x64 · Thy Purse or Thy Life 1.1.** Choose a Fighter or Wizard. Descend into a single original dungeon, win back twenty bells, then ring them at the shrine in Hearthcross. The campaign is playable from character creation to the ending.
 
-Meet the residents in Hearthcross. Look for brass notices, follow white lamps and watch the square change as the bells come home. The twenty floors have unique locks, optional stories and return routes. The [rules notes](docs/rules.md) explain creature advancement, cold and solo adaptations. Find the fourteen saints in stone niches. Look down a corridor to see the warden before the camera swings into a duel. All fifteen enemy types use original jointed 3D figures in both editions. The public edition has simple pieces for the heroes, townsfolk and springs.
+Meet the residents in Hearthcross. Look for brass notices, follow white lamps and watch the square change as the bells come home. The twenty floors have unique locks, optional stories and return routes. The [rules notes](docs/rules.md) explain creature advancement, cold and solo adaptations. Find the fourteen saints in stone niches. Look down a corridor to see the warden before the camera swings into a duel. All nineteen enemy types use original jointed 3D figures in both editions. The public edition has simple pieces for heroes and springs. Both editions use original AI-generated painted portraits and matching sprites for the townsfolk. The two atlases live under `client`.
+
+Each human has six ability points, one bonus feat and a choice of trained skill. Fighters start with a short sword, Wizards with an ash staff. Press I to inspect saves, ranks, powers, Wealth, bank rate and six equipment slots.
 
 ## Play
 
@@ -19,7 +21,7 @@ Start in the inn. Walk one step east to the shrine, turn right and take two step
 | E / Enter / Space / 5 | Use the current square (numbers choose menu items) |
 | Tab / I / H | Map, character and rolls, bandage |
 | 1–5 in combat | Strike, special, retreat, guard, rally. 7 also retreats |
-| 3 / 9 at a lift | Deepest unlocked stop / town |
+| 3 / 9 at a lift | Down / up one stop. From town, descend to the deepest open stop |
 | J / F / V / L | Discovery book, talent, wait, inspect |
 | M / Esc or 0 | Change camera motion, pause or back |
 
@@ -27,7 +29,7 @@ Use the number row or keypad with Num Lock on. Click either side to turn, high t
 
 ## Getting home
 
-The S on the map is your lift. A chain at L can call the cage too. If you're lost, the return cord on the map costs a quarter of the silver in your purse. Rescue costs half and a day. Banked silver survives a fall and earns passive income. Check the shop for gear and supplies. Return to the shrine with a bell to choose a vow.
+The stair at S goes up one floor. Most chains at L do too. Chains on multiples of five run straight to town. The return cord follows the same rule and costs a quarter of the silver in your purse. Rescue costs half and a day. Banked silver survives a fall and earns interest at midnight alongside a stipend. Wealth and Charisma raise the rate. Check the shop for gear and supplies. Return to the shrine with a bell to choose a vow. After the first vow, bring hunt marks too. Roaming foes can return on every floor. Wait at S to lure more. A coffer at V and a different keepsake at O on each floor reward exploration.
 
 The air gets colder as you descend. Check the map for the next cold save and known hearth locations. Light a hearth with the crank or Fire Shaping. The same fatigue rules apply when using that power in combat. Learn the shape of the junctions and look for fountains, mirrors and the blue light.
 
@@ -43,7 +45,7 @@ cargo test --locked --offline --manifest-path engine/Cargo.toml
 .\Play.cmd -- --capture --standins
 ```
 
-The smoke run plays through the Bellworks, reloads a pending decision, returns to town and takes a shrine vow. It sends synthetic keyboard, controller and mouse events through the Godot viewport. It checks the roster, town, combat reload, retreat, map, fountain and recall. The campaign run walks both paths to the ending using ordinary commands. The capture run plays smooth camera movements and writes local screenshots. Tests use separate save directories.
+The smoke run plays through the Bellworks, reloads a pending decision, returns to town and takes a shrine vow. It sends synthetic keyboard, controller and mouse events through the Godot viewport. It checks the roster, town, combat reload, retreat, map, fountain and recall. The campaign run walks both paths to the ending using ordinary commands. The capture run records the opening camera moves, then fast-forwards the recovery trips and saves screenshots locally. Tests use separate save directories.
 
 To stage and archive a portable Windows build, run the following from the repository root in PowerShell 7.
 
@@ -52,12 +54,12 @@ To stage and archive a portable Windows build, run the following from the reposi
 .\packaging\Archive.ps1
 ```
 
-The resulting `dist\Twenty-Below-1.0-Public-win64.zip` includes the launcher, Godot executable, scripts, Rust executable and third-party notices. Packaging uses an explicit file list. A local-art build is for private play only.
+The resulting `dist\Twenty-Below-1.1-Public-win64.zip` includes the launcher, Godot executable, scripts, Rust executable and third-party notices. Packaging uses an explicit file list. A local-art build is for private play only.
 
 ## Implementation and limits
 
 Rust owns [floor layouts](engine/src/floors.txt), combat, discovery, progression, economy, the clock and versioned saves. Godot owns the camera, 3D presentation, controls and audio. The Windows client exchanges one command and one JSON reply per action with a persistent process. The bridge is synchronous. A stalled child can block the client. An eventual mobile port needs an in-process adapter. This build targets Windows only.
 
-The Windows package is unsigned and uses house rules. The d20 resolver uses lethal Toughness thresholds, injuries, fatigue checks, special moves and simplified recovery. The five regions share a stone kit, with different architectural details and hazards. Purchased armor, cape and blade upgrades appear over the base costume. A costume alone gives no protection. The first load of a legacy hero preserves a pre-upgrade file next to the slot. Keep local saves backed up and run one instance at a time.
+The Windows package is unsigned and uses house rules. The d20 resolver uses lethal Toughness thresholds, injuries, fatigue checks, special moves and simplified recovery. The five regions share a stone kit, with different architectural details and hazards. Purchased armor, cape, shield and weapon upgrades appear over the base costume. A costume alone gives no protection. The first load of a legacy hero preserves a pre-upgrade file next to the slot. Keep local saves backed up and run one instance at a time.
 
 [The First Thaw](docs/first-thaw.md) records the original design sketch. The live game uses the floor data above.

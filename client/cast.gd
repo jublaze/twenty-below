@@ -90,6 +90,9 @@ func link(parent:Node3D,a:Vector3,b:Vector3,r:float,s:float,c:int)->MeshInstance
 	return n
 
 func make(k:int,level:int):
+	if k>=15:
+		wanderer(k,level)
+		return
 	var skin:int=HIDE[k]
 	var cloth:int=CLOTH[k]
 	var beast:=k in [0,6,9,14]
@@ -199,6 +202,94 @@ func make(k:int,level:int):
 				link(skull,a,a+Vector3(0,-0.36+j*0.059,0.037),0.084,0.018,0xd79b5e if k==3 else BONE)
 
 var reach:=0.0
+
+func wanderer(k:int,level:int):
+	var ice:=0x8ef5ff
+	var rat:=k==15
+	var spider:=k==18
+	var fur:=0x775046 if rat else (0x354160 if spider else 0x677887)
+	var blaze:=0xdf9a84 if rat else (0x70cfcd if spider else 0xd8e6ec)
+	chest=pivot(self,Vector3.UP*0.58)
+	weapon_arm=pivot(chest,Vector3.ZERO)
+	scale=Vector3.ONE*(0.72 if rat else (0.76 if spider else 1.0))*(0.96+level*0.006)
+	if k==17:
+		skull=pivot(chest,Vector3(0,0.91,0.04))
+		link(chest,Vector3.ZERO,Vector3.UP*0.82,0.05,0.04,BONE)
+		oval(chest,Vector3.UP*0.11,Vector3(0.21,0.105,0.12),BONE)
+		for i in 5:
+			var rib:=TorusMesh.new()
+			rib.outer_radius=0.17+0.021*i
+			rib.inner_radius=rib.outer_radius-0.036
+			var band:=mesh(chest,rib,Vector3.UP*(0.33+i*0.079),BONE)
+			band.scale.z=0.68
+			band.rotation.x=-0.19
+		oval(skull,Vector3.ZERO,Vector3(0.18,0.2,0.17),BONE)
+		oval(skull,Vector3(0,-0.104,0.107),Vector3(0.115,0.076,0.087),BONE)
+		oval(skull,Vector3(0,-0.184,0.091),Vector3(0.105,0.048,0.099),BONE)
+		oval(skull,Vector3(0,-0.163,0.144),Vector3(0.1,0.027,0.063),DARK)
+		for tooth in range(-2,3):
+			oval(skull,Vector3(tooth*0.032,-0.15,0.207-tooth*tooth*0.006),Vector3(0.014,0.021,0.015),BONE)
+		oval(skull,Vector3(0,0.106,-0.024),Vector3(0.202,0.152,0.213),STEEL)
+		link(skull,Vector3(0,0.056,-0.024),Vector3(0,0.078,-0.024),0.219,0.218,TRIM)
+		link(skull,Vector3(0,0.214,-0.024),Vector3(0,0.329,-0.024),0.071,0.008,TRIM)
+		for x in [-1,1]:
+			oval(skull,Vector3(x*0.078,-0.028,0.134),Vector3(0.069,0.065,0.044),DARK)
+			oval(skull,Vector3(x*0.078,-0.034,0.172),Vector3.ONE*0.024,ice)
+			var knee:=Vector3(x*0.164,-0.26,x*0.15+0.08)
+			var ankle:=Vector3(x*0.18,-0.52,x*0.15)
+			link(chest,Vector3(x*0.127,0.12,0),knee,0.058,0.039,BONE)
+			link(chest,knee,ankle,0.045,0.03,BONE)
+			oval(chest,knee,Vector3.ONE*0.062,TRIM)
+			oval(chest,ankle+Vector3.BACK*0.065,Vector3(0.06,0.048,0.134),BONE)
+			var arm:=weapon_arm if x==-1 else chest
+			var elbow:=Vector3(x*0.34,0.31,0.03)
+			var palm:=Vector3(x*0.31,0.38,0.34)
+			link(arm,Vector3(x*0.246,0.64,0),elbow,0.044,0.036,BONE)
+			link(arm,elbow,palm,0.037,0.041,BONE)
+			oval(arm,Vector3(x*0.244,0.64,0),Vector3(0.117,0.08,0.13),STEEL)
+			oval(arm,palm,Vector3.ONE*0.07,BONE)
+			if x==-1:
+				link(arm,palm-Vector3.UP*0.17,palm+Vector3.UP*0.58,0.022,0.027,LEATHER)
+				oval(arm,palm+Vector3.UP*0.6,Vector3.ONE*0.13,TRIM)
+				for j in 7:
+					var spike:=Vector3(0,sin(j*TAU/7),cos(j*TAU/7))
+					link(arm,palm+Vector3.UP*0.6,palm+Vector3.UP*0.6+spike*0.22,0.078,0,STEEL)
+		return
+	skull=pivot(chest,Vector3(0,-0.11 if spider else (0.01 if rat else 0.29),0.49))
+	oval(chest,Vector3(0,0,-0.116),Vector3(0.305,0.32,0.545),fur)
+	oval(chest,Vector3(0,-0.057,0.194),Vector3(0.268,0.303,0.325),blaze)
+	oval(skull,Vector3.ZERO,Vector3(0.244,0.229,0.264),fur)
+	for x in [-1,1]:
+		if spider:
+			for i in 4:
+				var dz:float=i*0.21-0.33
+				var bend:=Vector3(x*(0.65+0.1*sin(i)),0.2+0.21*cos(i),dz*1.7)
+				link(chest,Vector3(x*0.13,-0.11,dz),bend,0.059,0.037,fur)
+				oval(chest,bend,Vector3.ONE*0.057,TRIM)
+				link(chest,bend,Vector3(x*0.89,-0.58,dz*2.55),0.047,0.004,blaze)
+				oval(skull,Vector3(x*(0.065+i*0.04),0.074-i*0.04,0.249-i*0.025),Vector3.ONE*0.037,ice)
+			link(skull,Vector3(x*0.125,-0.05,0.16),Vector3(x*0.08,-0.32,0.23),0.054,0,BONE)
+			continue
+		for side in [-1,1]:
+			var knee:=Vector3(x*0.224,-0.29,side*0.255+x*0.098)
+			var paw:=Vector3(x*0.226,-0.518,side*0.35+x*0.098)
+			link(chest,Vector3(x*0.15,0,side*0.252),knee,0.156,0.068,fur)
+			link(chest,knee,paw,0.066,0.043,blaze)
+			oval(chest,paw,Vector3(0.083,0.06,0.122),blaze)
+		if rat:oval(skull,Vector3(x*0.209,0.17,-0.03),Vector3(0.11,0.141,0.034),blaze)
+		else:
+			link(skull,Vector3(x*0.131,0.115,0),Vector3(x*0.206,0.413,-0.088),0.118,0,fur)
+			for i in 5:
+				link(skull,Vector3(x*0.154,0,-0.025),Vector3(x*0.29,-0.34+0.12*i,-0.28),0.113,0,blaze)
+		oval(skull,Vector3(x*0.16,0.044,0.166),Vector3.ONE*0.051,0xff4116 if rat else ice)
+		link(skull,Vector3(x*0.084,-0.102,0.31),Vector3(x*0.069,-0.237,0.331),0.029,0.003,BONE)
+	if spider:
+		oval(chest,Vector3(0,0.22,-0.212),Vector3(0.167,0.126,0.289),ice)
+	else:
+		oval(skull,Vector3(0,-0.061,0.219),Vector3(0.145,0.105,0.203),blaze)
+		oval(skull,Vector3(0,0,0.406),Vector3(0.083,0.055,0.057),DARK)
+		link(chest,Vector3(0,0,-0.47),Vector3(0,0.11,-0.96),0.046 if rat else 0.142,0.033,blaze)
+		if rat:link(chest,Vector3(0,0.11,-0.96),Vector3(0.32,0.32,-1.24),0.034,0.002,blaze)
 
 func thrust():
 	var swing:=create_tween()

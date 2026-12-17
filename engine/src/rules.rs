@@ -73,7 +73,7 @@ pub fn hits(face: i32, attack: i32, defense: i32) -> bool {
 // Source and adaptation details in docs/rules.md. The first column is the
 // starting creature level, followed by base combat at that level. Add Warrior
 // levels to an intelligent creature. Templates keep the host progression.
-const SPECIES: [(&str, i32, i32, i32, i32, i32, i32); 15] = [
+const SPECIES: [(&str, i32, i32, i32, i32, i32, i32); 19] = [
     // name, base level, base combat, Dex + size, dodge, hide, weapon
     ("Kobold", 1, 1, 2, 1, 1, 2),
     ("Goblin", 1, 1, 1, 0, 1, 2),
@@ -90,7 +90,23 @@ const SPECIES: [(&str, i32, i32, i32, i32, i32, i32); 15] = [
     ("Vampire", 1, 1, 2, 0, 3, 4),
     ("Cinder fiend", 8, 8, 2, 0, 4, 5),
     ("Ice dragon", 15, 15, -1, 0, 7, 7),
+    ("Crypt rat", 1, 0, 4, 0, 0, 1),
+    ("Rime wolf", 2, 1, 2, 0, 2, 3),
+    ("Bell skeleton", 1, 0, 1, 0, 2, 2),
+    ("Glass spider", 1, 0, 4, 0, 1, 1),
 ];
+pub fn roster(level: i32, depth: i32) -> Vec<usize> {
+    (0..SPECIES.len())
+        .filter(|&i| {
+            SPECIES[i].1 <= level
+                && match i {
+                    7 => depth >= 4,
+                    12 => depth >= 8,
+                    _ => true,
+                }
+        })
+        .collect()
+}
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Foe {
     pub kind: usize,
@@ -117,8 +133,15 @@ impl Foe {
         };
         let level = if keeper { level } else { (level - 2).max(1) };
         let kind = if SPECIES[kind].1 > level { 1 } else { kind };
+        Self::spawn(kind, level, keeper)
+    }
+    pub fn spawn(kind: usize, level: i32, keeper: bool) -> Self {
         let (name, base, bcb, agility, dodge, hide, weapon) = SPECIES[kind];
-        let combat = bcb + level - base;
+        let combat = match kind {
+            17 => level / 2,
+            15 | 16 | 18 => 3 * level / 4,
+            _ => bcb + level - base,
+        };
         let rank = level - 1;
         Self {
             kind,

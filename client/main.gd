@@ -20,6 +20,57 @@ var slot := 1
 var selection := 0
 var choice := 0
 var role_wizard := false
+var abilities:=[2,2,1,0,1,0]
+var birth_feat:=0
+var birth_skill:=0
+var paintings:ImageTexture
+const ATTRS=["Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"]
+const START_FEATS=["Dodge Focus  •  +1 defense","Wealthy  •  +4 Wealth","Great Fortitude  •  +2 Fortitude","Iron Will  •  +2 Will","Lightning Reflexes  •  +2 Reflex"]
+const START_SKILLS=["Survival  •  cold","Search  •  traps","Sense Motive  •  ambushes"]
+
+func preset():
+	abilities=[0,1,1,2,2,0] if role_wizard else [2,2,1,0,1,0]
+
+func points_left()->int:
+	return 6-abilities.reduce(func(acc,v):return acc+v,0)
+
+func origins():
+	sheet("Human   /   "+("Wizard" if role_wizard else "Fighter"),"Spend six points. Take one away before adding it elsewhere. Each score can reach +5.\n%d left    •    Choose thy bonus feat and skill below."%points_left(),false,227)
+	grid.add_theme_constant_override("v_separation",4)
+	for j in 6:
+		option("−     "+ATTRS[j]+"     +"+str(abilities[j]),"take"+str(j))
+		option("+     "+ATTRS[j],"add"+str(j))
+	option(START_FEATS[birth_feat]+"   ›","feat",true)
+	option(START_SKILLS[birth_skill]+"   ›","skill",true)
+	option("Path defaults","preset")
+	option("Keep choices" if points_left()==0 else "Spend the remaining points","done",true)
+
+func town_portrait():
+	if state.is_empty():return
+	var idx:=-1
+	if overlay=="Pip" or (state.menu=="Lamp" and state.depth==1):idx=6
+	elif state.menu=="Return":idx=7
+	elif state.depth==0 and (state.menu in ["Inn","Shop","Bank","Shrine","Lift"] or overlay in ["Crier","Rumor","Gossip"]):
+		idx="IHPAS.".find(state.tile)
+	if idx<0:return
+	if not paintings:
+		var canvas:=Image.load_from_file(ProjectSettings.globalize_path("res://people.png"))
+		if canvas==null or canvas.is_empty():return
+		paintings=ImageTexture.create_from_image(canvas)
+	var region:=AtlasTexture.new()
+	region.atlas=paintings
+	var cell:=paintings.get_size()/Vector2(4,2)
+	region.region=Rect2(Vector2(idx%4,floori(idx/4.0))*cell+Vector2.ONE*3,cell-Vector2.ONE*6)
+	art("frame",32,65,570,590,GOLD,0)
+	var canvas_rect:=TextureRect.new()
+	canvas_rect.texture=region
+	canvas_rect.position=Vector2(50,85)
+	canvas_rect.size=Vector2(534,534)
+	canvas_rect.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	canvas_rect.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	ui.add_child(canvas_rect)
+	art("rail",60,620,514,20)
+
 var nickname := "Ash"
 var calendar := PackedStringArray()
 var sky := WorldEnvironment.new()
@@ -101,7 +152,7 @@ func _ready():
 	var folder := ProjectSettings.globalize_path("user://heroes")
 	if testing or capturing:
 		folder = ProjectSettings.globalize_path("user://test-"+str(OS.get_process_id())+"-"+str(Time.get_ticks_usec()))
-	process_info = OS.execute_with_pipe(exe,[folder])
+	process_info = OS.execute_with_pipe(exe,[folder,"--trial"] if testing or capturing else [folder])
 	if process_info.is_empty():
 		fail("Could not start the engine.")
 		return
@@ -183,7 +234,7 @@ func fail(reason: String):
 
 func exchange(cmd: String) -> Dictionary:
 	var intent:=cmd
-	if not state.is_empty() and cmd!="slots" and not cmd.begins_with("new ") and not cmd.begins_with("load "):
+	if not state.is_empty() and cmd!="slots" and not cmd.begins_with("forge ") and not cmd.begins_with("load "):
 		intent="@%d %s"%[state.journey.revision,cmd]
 	pipe.store_line(intent)
 	var result = JSON.parse_string(pipe.get_line())
@@ -344,7 +395,7 @@ func cap_piece(parent:Node3D,offset:Vector3,radii:Vector3,color:int):
 	obj.scale=radii*2
 
 func mantle(suit:Node3D,tier:int):
-	var tone:Color=[Color.BLACK,Color("7e2730"),Color("205675"),Color("512951")][tier]
+	var tone:Color=[Color.BLACK,Color("7e2730"),Color("205675"),Color("512951"),Color("e8d4a3")][tier]
 	var surface:=ImmediateMesh.new()
 	var mat:=StandardMaterial3D.new()
 	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -383,7 +434,7 @@ func equip():
 	hero.add_child(suit)
 	if state.cloak:mantle(suit,int(state.cloak))
 	if state.armor:
-		var metal:int=[0,0x734427,0x566378,0x76502a][int(state.armor)]
+		var metal:int=[0,0x734427,0x566378,0x76502a,0xadc5db][int(state.armor)]
 		for sign in [-1.0,1.0]:
 			var pad:=Node3D.new()
 			suit.add_child(pad)
@@ -393,15 +444,35 @@ func equip():
 					if String(hand_skeleton.get_bone_name(i)).ends_with("RightArm" if sign<0 else "LeftArm"):
 						shoulder_pieces[i]=pad
 			cap_piece(pad,Vector3.ZERO,Vector3(0.134,0.096,0.136),metal)
-			var edge:=0xd0a057 if state.armor==3 else 0x9a7146
+			var edge:=0xd0a057 if state.armor>=3 else 0x9a7146
 			cap_piece(pad,Vector3(0,-0.026,0),Vector3(0.139,0.022,0.14),edge)
 			for j in 3:
 				cap_piece(pad,Vector3(sign*(0.133-0.023*absi(j-1)),0.003,(j-1)*0.069),Vector3.ONE*0.014,edge)
+	if state.hero.shield:
+		var disc:=world.cylinder(suit,Vector3(0.34,0.9,0.22),0.28,0.29,0.043,0x4483a4 if state.wizard else 0x72352a)
+		disc.rotation.z=PI/2
+		var rim:=TorusMesh.new()
+		rim.inner_radius=0.26
+		rim.outer_radius=0.30
+		world.part(suit,rim,disc.position,0xe7b65d,state.wizard).rotation.z=PI/2
+	if state.wizard:
+		weapon.position=Vector3(-0.32,0.76,0.25)
+		weapon.rotation.x=0.54
+		world.cylinder(weapon,Vector3.UP*0.07,0.024,0.038,1.53,0x78412a)
+		for h in [-0.66,0.14,0.73,0.82]:
+			world.cylinder(weapon,Vector3.UP*h,0.044,0.044,0.044,0xd8a349)
+		var circlet:=TorusMesh.new()
+		circlet.inner_radius=0.107
+		circlet.outer_radius=0.124
+		world.part(weapon,circlet,Vector3.UP*0.948,0xd6a552).rotation.z=PI/2
+		var crystal:=world.box(weapon,Vector3.UP*0.947,Vector3.ONE*(0.079+state.weapon*0.011),0x70ecff,true)
+		crystal.rotation=Vector3(0.72,0.2,0.78)
+		return
 	var length:=0.35+float(state.weapon)*0.13
 	world.cylinder(weapon,Vector3.ZERO,0.029,0.029,0.22,0x4a2e22)
 	world.box(weapon,Vector3.UP*0.10,Vector3(0.048,0.043,0.23),0xb57532)
 	world.cylinder(weapon,Vector3.UP*0.025-Vector3.UP*0.16,0.05,0.04,0.062,0xe9c879)
-	var blade:=world.cylinder(weapon,Vector3.UP*(0.12+length/2),0.055,0.008,length,0x97d9ec if state.weapon==3 else 0xb9c8ce,state.weapon==3)
+	var blade:=world.cylinder(weapon,Vector3.UP*(0.12+length/2),0.055,0.008,length,0x97d9ec if state.weapon>=3 else 0xb9c8ce,state.weapon>=3)
 	blade.scale.x=0.45
 	weapon.rotation.x=1.14
 	weapon.position=Vector3(-0.32,0.76,0.25)
@@ -467,6 +538,7 @@ func control(title: String,cmd: String,parent: Control,special := false):
 	b.add_theme_font_override("font",serif)
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(122,45)
+	if state.get("menu")=="Shop":b.clip_text=true
 	b.add_theme_font_size_override("font_size",18 if large else 17)
 	b.add_theme_color_override("font_color",GOLD if special else PALE)
 	for mode in ["normal","hover","pressed"]:
@@ -509,7 +581,7 @@ func sheet(title: String, detail: String, side := false, y := 215, columns := 2)
 	grid.add_theme_constant_override("v_separation",9)
 	grid.z_index=4
 	ui.add_child(grid)
-	label("Let There Be Thaw     •     1.0" if overlay=="Roster" else ("A   Choose     B   Back" if input_style=="controller" else "Enter   Choose      Esc   Back"),Vector2(menu_x,628),menu_width,15,accent)
+	label("Thy Purse or Thy Life     •     1.1" if overlay=="Roster" else ("A   Choose     B   Back" if input_style=="controller" else "Enter   Choose      Esc   Back"),Vector2(menu_x,628),menu_width,15,accent)
 
 func sync_ui():
 	set_view()
@@ -520,8 +592,16 @@ func sync_ui():
 	key_buttons.clear()
 	selection=0
 	edit=null
+	if (not state.is_empty() and state.menu!="" and state.menu!="Lamp" or overlay in ["Pip","Gossip","Rumor","Crier","Origins","Sheet","Skills","Kit"]):
+		panel(Vector2.ZERO,Vector2(1280,720),Color("07121cd9"))
 	story=label("",Vector2(40,565),1200,21,PALE,HORIZONTAL_ALIGNMENT_CENTER)
-	if overlay=="Keys":
+	if overlay=="Origins":
+		origins()
+	elif overlay=="Skills":
+		skill_page()
+	elif overlay=="Kit":
+		kit_page()
+	elif overlay=="Keys":
 		draw_bindings()
 	elif overlay=="Ledger":
 		ledger()
@@ -538,7 +618,7 @@ func sync_ui():
 		small_scene("Hal, town crier","South to the well. Down to the rope. Right to the beast.\n\nIf ye meet my hat, tell it I miss it.")
 		option("Fare thee well","backui")
 	elif overlay=="Roster":
-		sheet("Twenty Below","Twenty bells fell down the well.\nThou hast a dagger. That ought to do.",true,254,1)
+		sheet("Twenty Below","Twenty bells fell down the well.\nOne hero. A very long rope. What could go wrong?",true,254,1)
 		for i in 3:
 			option(saves[i] if saves[i] else "New adventurer   /   Slot "+str(i+1),"slot"+str(i),saves[i]!="")
 		option("Controls and settings","help")
@@ -550,7 +630,7 @@ func sync_ui():
 		option("Create a replacement","create")
 		option("Back","roster")
 	elif overlay=="Create":
-		sheet("Choose thy path","A dagger, thy clothes, twelve silver.\nTry to bring the clothes back.",true,318)
+		sheet("Choose thy path","Human   •   Clothes, twelve silver and "+("an ash staff." if role_wizard else "a short sword.")+"\n"+START_FEATS[birth_feat],true,318)
 		edit=LineEdit.new()
 		edit.max_length=16
 		edit.placeholder_text="Adventurer name"
@@ -566,9 +646,11 @@ func sync_ui():
 		option("Wizard","wizard",role_wizard)
 		option("Previous look","prevlook")
 		option("Next look","nextlook")
-		option("Replace save?" if saves[slot-1] else "Enter town","begin",true)
+		option("Abilities & feat","origins",true)
 		option("Back","roster")
-		label("Wizard   /   Fire Shaping and Lantern Light" if role_wizard else "Fighter   /   Drive and Brace",Vector2(menu_x,502),menu_width,19,GOLD)
+		option("Replace save?" if saves[slot-1] else "Enter town","begin",true)
+		option(START_SKILLS[birth_skill].get_slice("  ",0)+"  ›","skill")
+		label("Wizard   /   Fire Shaping and Lantern Light" if role_wizard else "Fighter   /   Drive and Brace",Vector2(menu_x,548),menu_width,19,GOLD)
 	elif overlay=="Confirm":
 		sheet("Replace this adventurer?",saves[slot-1]+"\nThe old journey will be lost.",true,263)
 		option("Keep save","roster")
@@ -600,6 +682,7 @@ func sync_ui():
 		service()
 	else:
 		hud()
+	town_portrait()
 	if overlay=="Create" and role_wizard:selection=1
 	if keys.size()>0 and (overlay!="" or state.get("menu","")!="" or state.get("phase")=="Duel"):
 		highlight()
@@ -625,7 +708,7 @@ var pulse:Tween
 var input_style:="arrows"
 const HOST={"I":"Hugh • Innkeeper","A":"Winnie • Banker","P":"Garrick • Smith","H":"Elin • Bell keeper","S":"Ruth • Lift keeper",".":"Hal • Town crier"}
 const SAINT=["Urgency","Joy","Fear","Anger","Sadness","Serenity","Apprehension","Annoyance","Pensiveness","Ecstasy","Terror","Rage","Grief","Dreamer"]
-const VERB={"Q":"Read the notice","W":"White lantern","N":"Take shelter","I":"Rest","H":"Pray","A":"Bank","P":"Trade","S":"Take the lift","L":"Pull the chain","F":"Visit the spring","V":"Take the purse","R":"Gaze","D":"Solve the riddle","U":"Tend the fire","B":"Take the bell"}
+const VERB={"Q":"Read the notice","W":"White lantern","N":"Take shelter","I":"Rest","H":"Pray","A":"Bank","P":"Trade","S":"Take the lift","L":"Pull the chain","F":"Visit the spring","V":"Open the chest","O":"Claim keepsake","R":"Gaze","D":"Solve the riddle","U":"Tend the fire","B":"Take the bell"}
 
 func art(key:String,x:float,y:float,w:float,h:float,color:=GOLD,z:=2):
 	var chip:=Art.new()
@@ -738,19 +821,10 @@ func set_view():
 		camera.fov=70
 	view_locked=false
 	if state.is_empty() or state.foe:return
-	var speaking:bool=state.menu in ["Inn","Bank","Shop","Shrine","Lift"] or overlay in ["Crier","Rumor","Gossip","Pip"]
-	if state.menu=="Lamp":
+	if state.menu=="Lamp" and state.depth!=1:
 		camera.position=focus+Vector3(0,1.48,0.96)
 		camera.look_at(world.witness+Vector3(1.05,1.13,0))
 		camera.fov=55
-		view_locked=true
-	elif state.depth==0 and speaking and world.people.has(state.tile):
-		var actor:Node3D=world.people["pip" if overlay=="Pip" else state.tile]
-		var dir:Vector3=(actor.position-focus).normalized()
-		var right:=dir.cross(Vector3.UP)
-		camera.position=actor.position-dir*1.98+right*0.16+Vector3.UP*1.49
-		camera.look_at(actor.position+right*0.91+Vector3.UP*1.27)
-		camera.fov=50
 		view_locked=true
 	elif overlay=="Spring":
 		camera.position=focus+Vector3.UP*1.63-world.WALL_DIR[world.fountain_wall]*0.79
@@ -773,6 +847,8 @@ func hud():
 		tag_label(place,Vector2(390,65),500,19,LIGHT,true)
 		var context:String=VERB.get(state.tile,"")
 		if state.tile=="." and state.depth==0:context="Hear ye!"
+		if state.tile=="S" and state.depth>0:context="Use the stair"
+		if state.tile=="O" and state.hero.finds[int(state.depth)]:context=""
 		if state.tile=="B" and state.bells>=state.depth or state.tile=="F" and state.floor.drank or state.tile=="V" and state.floor.cache or state.tile=="D" and state.floor.riddle:context=""
 		aim(0,108,315,484,"left",48,329)
 		aim(965,108,315,484,"right",1188,329)
@@ -819,13 +895,13 @@ func duel_hud():
 	var wounds:Dictionary=state.foe.track
 	var line:="Defense %d    •    %d hurt    •    %d wounds"%[state.foe.defense,wounds.hurt,wounds.wounds]
 	if int(state.foe.rounds)%3==2:
-		line=["Cutpurse","Cutpurse","Crush","Cutpurse","Dread","Regrowth","Crush","Dread","Dread","Crush","Crush","Crush","Dread","Frostfire","Frostfire"][int(state.foe.kind)]+"! Guard or rally."
+		line=["Cutpurse","Cutpurse","Crush","Cutpurse","Dread","Regrowth","Crush","Dread","Dread","Crush","Crush","Crush","Dread","Frostfire","Frostfire","Gnaw","Crush","Dread","Web"][int(state.foe.kind)]+"! Guard or rally."
 	tag_label(line,Vector2(320,51),640,17,GOLD,true)
 	art("rail",490,91,300,20)
 	tag_label("Fatigue %d     •     Courage %d     •     Heat %d"%[state.fatigue,state.conviction,state.heat],Vector2(25,98),370,16,LIGHT)
 	var quip:String=state.msg
-	if state.msg.begins_with("The warden"):
-		quip=["He hath a spear and a fine opinion of himself.","Thy purse has caught his eye.","That axe hath seen better necks.","His beard is older than thy town.","She knows a song that makes teeth itch.","He grows back. How rude.","He hath mistaken thee for lunch.","Thou lookest oddly familiar.","He sniffs. Thou smellest alive.","Mind the horns. Both of them.","His left boot is a former inn.","Thou art roughly the size of his breakfast.","He begs thee to stay for a bite.","The fire here eats warmth.","Ye olde dragon. Ye tiny dagger."][int(state.foe.kind)]
+	if state.msg.begins_with("The warden") or state.msg.begins_with("Boots on") or state.msg.begins_with("An outcast"):
+		quip=["He hath a spear and a fine opinion of himself.","Thy purse has caught his eye.","That axe hath seen better necks.","His beard is older than thy town.","She knows a song that makes teeth itch.","He grows back. How rude.","He hath mistaken thee for lunch.","Thou lookest oddly familiar.","He sniffs. Thou smellest alive.","Mind the horns. Both of them.","His left boot is a former inn.","Thou art roughly the size of his breakfast.","He begs thee to stay for a bite.","The fire here eats warmth.","Ye olde dragon. Ye tiny hero.","It smelleth thy lunch.","That howl needs no reply.","All bones. No manners.","Eight feet. Not a single boot."][int(state.foe.kind)]
 		if state.foe.level==20:quip="The little king bows. At last, a guest."
 	if state.msg.begins_with("You ") and state.msg.contains("/"):
 		quip=state.msg.get_slice("/",0).strip_edges()
@@ -891,6 +967,7 @@ func draw_map():
 			if mark=="X" and not state.floor.trap.has([float(x),float(y)]):mark="."
 			if (mark=="K" and state.floor.cleared) or (mark=="G" and state.floor.gate) or (mark=="B" and state.bells>=state.depth) or (mark=="C" and state.floor.side):mark="."
 			if mark=="V" and state.floor.cache:mark="."
+			if mark=="O" and state.hero.finds[int(state.depth)]:mark="."
 			if mark=="T" and not state.floor.folded:mark="?"
 			if x==state.x and y==state.y:
 				mark="?" if state.journey.lost else ["▲","▶","▼","◀"][int(state.heading)]
@@ -898,7 +975,7 @@ func draw_map():
 			panel(pos,Vector2(pitch-1,pitch-1),color)
 			if mark not in [".","#"]:
 				label(mark,pos-Vector2(0,7),pitch,15,Color("332221"),HORIZONTAL_ALIGNMENT_CENTER)
-	var legend:="I    Inn        H    Shrine\nP   Shop     A    Bank\nS   The well" if state.depth==0 else "S   Lift        K   Warden     B   Bell\nF   Spring   U   Hearth       V   Purse\nJ    Rope     R   Mirror        D   Riddle\nL   Chain    G   Grille         T   Fold\nC   Hunter  X   Trap     N   Shelter\nQ   Notice   W   White lamp\nZ   Deadly ice\n\nThe cord costs ¼ of thy purse."
+	var legend:="I    Inn        H    Shrine\nP   Shop     A    Bank\nS   The well" if state.depth==0 else "S   Lift        K   Warden     B   Bell\nF   Spring   U   Hearth       V   Chest\nJ    Rope     R   Mirror        D   Riddle\nL   Chain    G   Grille         T   Fold\nC   Hunter  X   Trap     N   Shelter\nQ   Notice   W   White lamp\nZ   Deadly ice    O   Keepsake\n\nCord   •   Up one for ¼ purse."
 	label(legend,Vector2(menu_x+437,214),409,19,Color("41291c"))
 	option("Close","backui")
 	if state.depth>0:
@@ -923,32 +1000,62 @@ func ledger():
 	var note:Array=notes[leaf]
 	var water:String="Spring untouched"
 	if note[3]:water="Saint of "+SAINT[(int(note[0])-1)%14]+"     •     "+["Courage","Silver","Apples","Bandage"][(int(note[0])-1)%4]
+	if note.size()>4 and note[4]:water+="\nKeepsake   •   "+note[4]
 	sheet("%02d    %s"%[note[0],note[1]],"%s\n\n%s\n\n%d lights sent home    /    %d entries"%[note[2],water,state.extra.saved,notes.size()],false,426)
 	option("Earlier","prev_note")
 	option("Later","next_note")
 	option("Back","backui")
 
+const BENEFITS=["Damage","Reflex","Will","Toughness","Defense","Warmth"]
+
+func kit_page():
+	var rows:=[]
+	for i in 6:
+		var g:Dictionary=state.sheet.gear[i]
+		var bonus:int=g.tier*(2 if i==3 else 1)
+		rows.append("%s     /     %s     •     %s +%d"%[g.id.capitalize(),g.name,BENEFITS[i],bonus])
+	rows.append("\nFine cloaks add Charisma   •   +%d now.  Every second weapon tier adds +1 to hit."%maxi(0,state.cloak-2))
+	rows.append("Keepsakes found   %d / 20     •     %s"%[state.hero.relics.size(),state.hero.relics.back() if state.hero.relics else "Seek O on thy map."])
+	sheet("Thy six trappings","\n".join(rows),false,523)
+	option("Back","journal")
+
+func skill_page():
+	var sh:Dictionary=state.sheet
+	var rows:=["Human    •    "+sh.feat,"Path    •    "+"    /    ".join(sh.role_feats),"Might %d     Ward %d     Lore %d     •     Reputation %+d"%[state.training[0],state.training[1],state.training[2],sh.reputation]]
+	rows.append("Known skills     •     %d ranks each, including thy human choice"%sh.skills[0][1])
+	for i in range(0,sh.skills.size(),2):
+		var a:Array=sh.skills[i]
+		var b:Array=sh.skills[i+1] if i+1<sh.skills.size() else []
+		rows.append("%s  %+d"%[a[0],a[2]]+("           /           %s  %+d"%[b[0],b[2]] if b else ""))
+	rows.append("Survival resists cold. Search spots glass stairs. Sense Motive can expose a foe.")
+	sheet("Feats & skills","\n".join(rows),false,548)
+	option("Back","journal")
+
 func draw_sheet():
-	var job:="Wizard" if state.wizard else "Fighter"
-	var outfit:="%s  /  %s  /  Coat +%d"%[["Dagger","Short blade","Falchion","Sun steel"][int(state.weapon)],["Clothes","Leather","Mail","Plate"][int(state.armor)],state.cloak]
-	var detail:="%s    •    Level %d     /     %s     /     %d silver     /     %d banked\n%s\nAttack %+d    Defense %d    Toughness %+d    Conviction %d\nMight %d    Ward %d    Lore %d     /     %d bandages\n%s\n%s"%[job,state.level,state.condition,state.silver,state.bank,outfit,state.attack,state.defense,state.tough,state.conviction,state.training[0],state.training[1],state.training[2],state.bandages,"Fire Shaping   /   +3 attack. Risk fatigue. Also lights a hearth." if state.wizard else "Drive trades two points of accuracy for four extra damage.","Guard   /   +4 defense, −3 attack. Rally   /   Spend 1 Conviction to recover."]
-	var talent:String="Lantern Light   /   Map rooms and cut the next foe’s defense by 4." if state.wizard else "Brace   /   Gain 20 heat. Block cold once or gain 5 defense for one hit."
-	if state.training[1]>=3:detail=detail.replace("+4 defense,","+6 defense,")
-	if state.training[0]>=3:detail=detail.replace("Drive trades two points of accuracy for four extra damage.","Drive   /   +4 damage. No attack penalty.").replace("Fire Shaping   /   +3 attack.","Fire Shaping   /   +3 attack and +2 bonus damage.")
-	if state.depth>0 and not state.foe:
-		detail+="\n"+("Thy talent grants both Brace and Lantern combat boons." if state.training[2]>=3 else talent)
-	detail+="\nVows    "+(" • ".join(state.journey.vows.slice(-6)) if state.journey.vows.size() else "None yet")
-	sheet(state.name,detail,false,409)
+	var sh:Dictionary=state.sheet
+	var a:Array=sh.abilities
+	var rows:=[
+		"Human   /   %s   •   Level %d   •   %s    /    Conviction %d of %d"%["Wizard" if state.wizard else "Fighter",state.level,state.condition,state.conviction,sh.conviction],
+		"STR %+d        DEX %+d        CON %+d        INT %+d        WIS %+d        CHA %+d"%a,
+		"Combat %+d    Attack %+d    Defense %d    Toughness %+d"%[sh.base,state.attack,state.defense,state.tough],
+		"Fortitude %+d     Reflex %+d     Will %+d     •     %s"%[sh.fort,sh.reflex,sh.will,sh.feat],
+		"Wealth %+d     •     %d silver     /     %d banked    •    %.2f%% per day"%[sh.wealth,state.silver,state.bank,sh.rate/100.0],
+		"%s     •     Bandages %d     •     Wins %d    /    Hunt marks %d (need %d)"%[sh.gear[0].name,state.bandages,state.hero.victories,state.hero.hunts,sh.need],
+		"Fire Shaping strikes or lights a hearth. Lantern Light reveals rooms." if state.wizard else "Drive hits harder. Brace adds warmth and protects against a hit."
+	]
+	sheet(state.name,"\n".join(rows),false,386,3)
+	option("Feats & skills","skills",true)
+	option("Equipment","kit")
 	option("Roll history","log")
-	option("Back","backui",true)
 	if not state.foe:
 		option("Use bandage","heal")
-		option("Book of discoveries","ledger")
+		option("Discoveries","ledger")
 		if state.depth>0:
 			option("Return cord","recall")
 			option("Lantern Light" if state.wizard else "Brace","talent")
-			option("Wait","wait")
+			option("Wait / hunt","wait")
 			option("Inspect","inspect")
+	option("Back","backui")
 
 func service():
 	var detail:String=state.msg
@@ -974,37 +1081,43 @@ func service():
 			items=[["Rest until morning","rest"]]
 		"Bank":
 			title="Ye Olde Vault"
-			detail="Purse %d    /    Bank %d    /    Income %d silver per day\n%s"%[state.silver,state.bank,state.wealth,"“I count twice. The first time is for fun.”" if "vault" in state.msg else state.msg]
+			detail="Purse %d    /    Bank %d    /    Wealth %+d    /    CHA %+d\n%.2f%% daily   •   Next interest %d   +   %d income\nLast interest %d silver. Fractions carry over."%[state.silver,state.bank,state.sheet.wealth,state.sheet.abilities[5],state.sheet.rate/100.0,state.sheet.interest_next,state.wealth,state.hero.interest]
 			items=[["Deposit all","deposit"],["Withdraw all","withdraw"],["Withdraw up to 10","ten"]]
 		"Shop":
 			title="Kindling & Co.    /    %d silver"%state.silver
-			detail=("“Thy purse holds mostly purse.”" if "need more" in state.msg else ("“All blades tested. Hence the missing thumb.”" if "Kindling" in state.msg else state.msg))+"\nGear goes straight on."
-			items=[["Food +3 and water +3    •    3 s","supplies"],["Bandage    •    4 s","bandage"]]
-			if state.weapon<3:items.append(["Blade +1 damage    •    %d s"%(10+15*state.weapon),"weapon"])
-			if state.armor<3:items.append(["Armor +2 Toughness    •    %d s"%(12+18*state.armor),"armor"])
-			if state.cloak<3:items.append(["Coat −1 cold    •    %d s"%(14+18*state.cloak),"cloak"])
+			detail=("“Thy purse holds mostly purse.”" if "need more" in state.msg else ("“All blades tested. Hence the missing thumb.”" if "Kindling" in state.msg else state.msg))+"\nDamage, Reflex, Will, Toughness, Defense, warmth.\nFine cloaks also grant Charisma."
+			for g in state.sheet.gear:
+				if g.tier<4:items.append(["%s   •   %d s"%[g.next,g.price],g.id])
+			items.append_array([["Food & water ×3   •   3 s","supplies"],["Bandage   •   4 s","bandage"]])
 		"Shrine":
 			title="The Thaw    /    Level %d"%state.level
 			detail="Bells %d/20    •    Might %d    Ward %d    Lore %d\n"%[state.bells,state.training[0],state.training[1],state.training[2]]
+			detail+="Hunt marks %d / %d    •    Wait at a stair to hunt.\n"%[state.hero.hunts,state.sheet.need]
 			if state.bells==20 and not state.ended:items.append(["Ring all twenty bells","end"])
-			if state.level<=state.bells and state.level<20:
+			if state.level<=state.bells and state.level<20 and state.hero.hunts<state.sheet.need:
+				detail+="A bell alone will not do. Slay %d more wanderers."%(state.sheet.need-state.hero.hunts)
+			elif state.level<=state.bells and state.level<20:
 				detail+="At three vows each, %s. Ward strengthens Guard. Lore grants both talent boons. Each vow heals."%("Might adds 2 fire damage" if state.wizard else "Might removes Drive’s penalty")
-				y=349
+				y=374
 				items.append_array([["Might +1","might"],["Ward +1","ward"],["Lore +1","lore"]])
 			else:detail+=("All vows taken." if state.level==20 else "“Bring me a bell. I shall make thee slightly less breakable.”")
 		"Bell":
 			title="Voice %d of twenty"%state.bells
-			detail+="\n\n"+("Retrace your steps or try the blue glow to the south." if state.depth==1 else "Follow the map back to S, or find the chain at L.")+"\nThe return cord costs a quarter of your purse."
+			detail+="\n\n"+("The blue ring lies south of the keepsake at O." if state.depth==1 else "Follow the map back to S, or find the chain at L.")+"\nThe cord climbs one floor for a quarter of thy purse."
 			y=351
 			items=[]
 		"Lift":
 			title="The cage lift"
 			var last:=mini(20,int(state.bells)+1)
-			if state.depth>0:items.append(["Return to Hearthcross","town"])
-			if state.bells<20:items.append(["Descend to floor %d"%last,"floor "+str(last)])
-			if state.bells>0:items.append(["Choose a visited floor","depths"])
-			if state.depth==0:detail="“Going down? Splendid! The rope held twice today.”\nVisit the shrine with each new bell."
-			else:detail="The lift is ready. Bring thy bell to the shrine."
+			if state.depth==0:
+				items.append(["Descend to floor %d"%last,"floor "+str(last)])
+				if state.bells>0:items.append(["Choose a visited floor","depths"])
+				detail="“Going down? Splendid! The rope held twice today.”\nVisit the shrine with each new bell."
+			else:
+				detail="Chains at 5, 10, 15 and 20 run home. Other stops climb one floor. Wait at S to hunt."
+				if state.sheet.express:items.append(["Return to Hearthcross","town"])
+				else:items.append(["Up to floor %d"%(state.depth-1),"up"])
+				if state.depth<last:items.append(["Down to floor %d"%(state.depth+1),"floor "+str(int(state.depth)+1)])
 		"Hearth":
 			title="A bank of embers"
 			detail="Heat this floor and clear one fatigue. The crank takes one hour."
@@ -1017,8 +1130,11 @@ func service():
 			y=342
 		"Return":
 			title="Call the ferryman?"
-			detail="Keep your bell. Pay %d silver from your purse."%int(state.silver/4.0)
+			detail=("Home to Hearthcross." if state.sheet.express else "Up one floor.")+" Keep thy bell. Pay %d silver."%int(state.silver/4.0)
 			items=[["Pull the cord","recall"]]
+		"Treasure":
+			y=348
+			title="A lost keepsake"
 		"Rescue":
 			title="You wake at the Lantern"
 		"Dawn":
@@ -1026,10 +1142,10 @@ func service():
 			detail+="\n\n%s    /    %d turns    /    %d rescues\nThe ice in the well cracks. A small brass key floats up.\nSomeone has stamped it with the number 21.\n\nT W E N T Y   B E L O W     •     End of the descent"%[state.name,state.turn,state.falls]
 			detail+="\n%d lamps lit for those who came home."%state.extra.saved
 			y=498
-	sheet(title,detail,state.depth==0 and menu in ["Inn","Bank","Shop","Shrine","Lift"],maxi(287,y))
+	sheet(title,detail,menu=="Return" or (state.depth==0 and menu in ["Inn","Bank","Shop","Shrine","Lift"]),maxi(287,y))
 	for pair in items:option(pair[0],pair[1],keys.is_empty())
 	if state.depth==0 and menu in ["Inn","Bank","Shop","Shrine","Lift"]:option("Any news?","gossip")
-	option("Continue" if menu in ["Dawn","Rescue","Bell"] else "Back","close")
+	option("Continue" if menu in ["Dawn","Rescue","Bell","Treasure"] else "Back","close")
 
 func gossip():
 	var tales:Dictionary={
@@ -1128,7 +1244,7 @@ func announcement(old:Dictionary,cmd:String)->String:
 	if old.get("foe"):
 		if cmd=="retreat":return "A brave retreat! Best done backwards."
 		return state.msg
-	if cmd.begins_with("new "):return "Welcome! Find the well south of the square. Tab shows thy map."
+	if cmd.begins_with("forge "):return "Welcome! Find the well south of the square. Tab shows thy map."
 	if cmd.begins_with("floor "):return "Three steps east. At the rope, turn right." if state.depth==1 else "Seek the warden. Bring home the bell."
 	if cmd=="close" and old.get("menu")=="Bell":return "Home to the shrine! Check thy map for the return cord."
 	if cmd in ["left","right","close"]:return ""
@@ -1266,8 +1382,12 @@ func command(cmd: String):
 	if cmd in ["upstairs","downstairs"]:
 		if state.tile in ["L","S"]:
 			await command("use")
-			if cmd=="upstairs" and keys.has("town"):await command("town")
-			elif cmd=="downstairs" and state.bells<20:await command("floor "+str(int(state.bells)+1))
+			if cmd=="upstairs" and state.depth>0:await command("up")
+			elif cmd=="downstairs":
+				for key in keys:
+					if key.begins_with("floor "):
+						await command(key)
+						break
 		return
 	if cmd=="use" and overlay=="" and not state.is_empty() and state.tile=="F" and not state.floor.drank:
 		overlay="Spring"
@@ -1277,7 +1397,35 @@ func command(cmd: String):
 		overlay="Crier"
 		sync_ui()
 		return
+	if cmd in ["origins","done","skill","feat","preset"] or cmd.begins_with("take") or cmd.begins_with("add"):
+		var prev_selection:=keys.find(cmd)
+		overlay="Origins"
+		if cmd=="feat":birth_feat=(birth_feat+1)%5
+		if cmd=="skill":birth_skill=(birth_skill+1)%3
+		if cmd=="preset":
+			preset()
+			birth_skill=0
+			birth_feat=0
+		if cmd.begins_with("take"):
+			var j:=int(cmd.right(1))
+			abilities[j]=maxi(0,abilities[j]-1)
+		if cmd.begins_with("add") and points_left()>0:
+			var j:=int(cmd.right(1))
+			abilities[j]=mini(5,abilities[j]+1)
+		if cmd=="done" and points_left()==0:overlay="Create"
+		sync_ui()
+		if cmd!="origins" and overlay=="Origins" and prev_selection>=0:
+			selection=prev_selection
+			highlight()
+		return
+	if cmd in ["skills","kit"]:
+		overlay="Skills" if cmd=="skills" else "Kit"
+		sync_ui()
+		return
 	if cmd.begins_with("slot"):
+		birth_feat=0
+		birth_skill=0
+		preset()
 		slot=int(cmd.right(1))+1
 		overlay="Replace" if saves[slot-1] else "Create"
 		sync_ui()
@@ -1291,7 +1439,9 @@ func command(cmd: String):
 			return
 		"create","fighter","wizard","nextlook","prevlook":
 			overlay="Create"
-			if cmd in ["fighter","wizard"]:role_wizard=cmd=="wizard"
+			if cmd in ["fighter","wizard"] and role_wizard!=(cmd=="wizard"):
+				role_wizard=cmd=="wizard"
+				preset()
 			if cmd in ["nextlook","prevlook"]:choice=posmod(choice+(1 if cmd=="nextlook" else -1),PEOPLE.size())
 			preview()
 			return
@@ -1300,7 +1450,11 @@ func command(cmd: String):
 				overlay="Confirm"
 				sync_ui()
 				return
-			cmd="new %d %s %d %s"%[slot,"wizard" if role_wizard else "fighter",choice,nickname.replace("\n"," ").replace("\r"," ")]
+			if points_left()!=0:
+				overlay="Origins"
+				sync_ui()
+				return
+			cmd="forge %d %s %d %s %s"%[slot,"wizard" if role_wizard else "fighter",choice,",".join(abilities+[birth_feat,birth_skill]),nickname.replace("\n"," ").replace("\r"," ")]
 		"audio":
 			quiet=not quiet
 			AudioServer.set_bus_mute(0,quiet)
@@ -1327,7 +1481,11 @@ func command(cmd: String):
 			if overlay=="Roster":
 				shutdown()
 				return
-			if overlay=="Keys":overlay="Help"
+			if overlay=="Origins":
+				if points_left()!=0:preset()
+				overlay="Create"
+			elif overlay in ["Skills","Kit"]:overlay="Sheet"
+			elif overlay=="Keys":overlay="Help"
 			elif state.is_empty():overlay="Roster"
 			elif overlay=="Log":overlay="Sheet"
 			elif overlay=="Help":overlay="Pause"
@@ -1371,6 +1529,7 @@ func command(cmd: String):
 	facing=DIR[int(state.heading)]
 	if world.gate:world.gate.visible=not state.floor.gate
 	if world.bell:world.bell.visible=state.bells<state.depth
+	if world.relic:world.relic.visible=not state.hero.finds[int(state.depth)] and not (state.foe and state.tile=="O")
 	if world.purse:world.purse.visible=not state.floor.cache
 	if world.hearth:world.hearth.visible=state.floor.lit
 	if world.warden:world.warden.visible=not state.floor.cleared and not state.foe
@@ -1392,6 +1551,7 @@ func command(cmd: String):
 			animate(enemy,"Idle",true)
 			await swing(1)
 	sync_ui()
+	if capturing and state.foe and not state.foe.keeper and state.foe.rounds==0:await shot("wanderer"+str(int(state.foe.kind)))
 	busy=false
 
 func shot(name_part: String):
@@ -1433,8 +1593,12 @@ func exercise():
 	for cmd in ["slot0","wizard","nextlook"]:
 		await command(cmd)
 	await shot("create")
+	await command("origins")
+	await command("feat")
+	await shot("origins")
+	await command("done")
 	await command("begin")
-	if state.tile!="I" or not state.wizard or state.get("save_failed",false):
+	if state.sheet.wealth!=9 or state.tile!="I" or not state.wizard or state.get("save_failed",false):
 		fail("Creation failed")
 		return
 	await shot("town")
@@ -1522,6 +1686,12 @@ func exercise():
 	await command("backui")
 	await command("journal")
 	await shot("hero")
+	await command("kit")
+	await shot("kit")
+	await command("journal")
+	await command("skills")
+	await shot("skills")
+	await command("backui")
 	await command("backui")
 	for cmd in ["back","left","forward","forward","forward"]:
 		await command(cmd)
@@ -1559,29 +1729,49 @@ func exercise():
 	await shot("square")
 	await command("visit I")
 	await command("rest")
+	await travel("A")
+	await command("use")
+	await shot("bank")
+	await command("close")
 	await travel("P")
 	await command("use")
+	await shot("shop")
+	if capturing:quick=true
+	await command("armor")
 	await command("close")
 	await travel("S")
 	for retry in 25:
 		await command("visit I")
 		await command("rest")
+		await command("visit A")
+		await command("withdraw")
+		await command("close")
+		await command("visit P")
+		for item in ["armor","cloak","shield","supplies"]:
+			await command(item)
+		await command("close")
 		await command("visit S")
 		await command("floor 1")
-		if await travel("K"):break
-	if not state.floor.cleared:
-		fail("Could not reach the bell")
-		return
-	await travel("U")
-	await command("use")
-	await command("fire" if state.power else "crank")
-	await travel("B")
-	await command("use")
-	await shot("firstbell")
-	await command("close")
-	while state.heading!=2:await command("right")
-	await command("forward")
-	await command("forward")
+		if not await travel("K"):continue
+		if not await travel("U"):continue
+		await command("use")
+		if state.menu=="Hearth":await command("fire" if state.power else "crank")
+		if not await travel("O"):continue
+		if not state.hero.finds[1]:
+			await command("use")
+			await shot("relic")
+			await command("close")
+		if not await travel("B"):continue
+		if not state.bells:
+			await command("use")
+			await shot("firstbell")
+			await command("close")
+		if not await travel("O"):continue
+		while state.heading!=2:await command("right")
+		await command("forward")
+		await command("forward")
+		if state.depth==1:break
+		await command("close")
 	if state.tile!="L" or not state.journey.lost:
 		fail("Return fold failed")
 		return
@@ -1590,7 +1780,19 @@ func exercise():
 	await command("backui")
 	await command("use")
 	await command("close")
-	await travel("W")
+	for retry in 12:
+		if await travel("W"):break
+		await command("visit I")
+		await command("rest")
+		await command("visit P")
+		for item in ["shield","cloak","armor","supplies"]:
+			await command(item)
+		await command("close")
+		await command("visit S")
+		await command("floor 1")
+	if state.tile!="W":
+		fail("Rescued on the way to Pip")
+		return
 	await command("use")
 	await shot("lamp")
 	await command("roster")
@@ -1600,9 +1802,12 @@ func exercise():
 		return
 	await command("mercy")
 	await command("close")
-	await travel("L")
-	await command("use")
-	await command("town")
+	if not await travel("L"):
+		await command("visit S")
+		await command("close")
+	else:
+		await command("use")
+		await command("town")
 	await command("forward")
 	await command("use")
 	await command("pip")
@@ -1627,7 +1832,7 @@ func route(target: String) -> Array:
 		if state.map[p.y][p.x]==target:return paths[p]
 		for h in 4:
 			var q:Vector2i=p+[Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT][h]
-			if paths.has(q) or state.map[q.y][q.x] in ["#","T","G"]:continue
+			if paths.has(q) or state.map[q.y][q.x] in ["#","T"] or state.map[q.y][q.x]=="G" and not state.floor.gate:continue
 			paths[q]=paths[p]+[h]
 			work.append(q)
 	return []
@@ -1673,12 +1878,19 @@ func campaign():
 				await command("close")
 				await travel("P")
 				await command("use")
-				for item in ["armor","weapon","cloak","supplies","bandage"]:
+				for item in ["armor","cloak","shield","weapon","ring","boots","supplies","bandage"]:
 					if keys.has(item):await command(item)
 				await command("close")
 				await travel("S")
 				await command("use")
 				await command("floor "+str(d))
+				while state.depth>0 and state.hero.hunts<state.sheet.need:
+					await command("wait")
+					while state.foe:
+						await command("rally" if state.health.disabled and state.conviction>0 else ("power" if state.power else "attack"))
+				if state.depth==0:
+					await command("close")
+					continue
 				if state.power:await command("talent")
 				if world.fountain_wall<0 or not world.watcher or not world.warden.is_ancestor_of(world.watcher):
 					fail("Missing alcove or warden on "+str(d))
@@ -1691,8 +1903,9 @@ func campaign():
 					return
 				await command("close")
 				if await travel("S"):
-					await command("use")
-					await command("town")
+					while state.depth>0:
+						await command("use")
+						await command("up")
 				await travel("H")
 				await command("use")
 				if d==20:
@@ -1705,7 +1918,7 @@ func campaign():
 				await command("close")
 				print("Path ",role_id," • floor ",d," • turns ",state.turn)
 				break
-			if state.bells!=d:
+			if state.bells!=d or state.level!=mini(20,d+1):
 				fail("Failed to complete "+str(d))
 				return
 		await command("roster")
