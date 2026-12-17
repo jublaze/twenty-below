@@ -1,296 +1,879 @@
-//! A camera fixture. These encounter beats are deliberately deterministic.
-use std::io::{self, BufRead, Write};
+mod data;
+mod rules;
+use data::*;
+use rules::*;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{self, BufRead, Write},
+    path::PathBuf,
+};
 
-const STEP: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Phase {
-    Walk,
-    Duel,
-    Home,
-}
-
-#[derive(Debug)]
-struct Run<'a> {
-    map: Vec<&'a [u8]>,
-    pos: (i32, i32),
-    previous: (i32, i32),
-    heading: usize,
-    phase: Phase,
-    turn: u32,
-    wizard: bool,
-    gate: bool,
-    token: bool,
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Floor {
+    seen: Vec<[i32; 2]>,
+    cleared: bool,
     cache: bool,
+    gate: bool,
+    lit: bool,
     drank: bool,
-    hits: u8,
-    power: bool,
+    trap: Vec<[i32; 2]>,
+    side: bool,
+    riddle: bool,
+    fought: bool,
+    folded: bool,
+    foe: Option<Foe>,
 }
-
-impl<'a> Run<'a> {
-    fn new(data: &'a str, wizard: bool) -> Self {
-        let map: Vec<_> = data.lines().map(str::as_bytes).collect();
-        assert!(map.len() == 7 && map.iter().all(|row| row.len() == 9));
-        assert_eq!(map[1][1], b'S');
-        assert_eq!(map[5][1], b'L');
-        Self {
-            map,
-            pos: (1, 1),
-            previous: (1, 1),
-            heading: 1,
-            phase: Phase::Walk,
-            turn: 0,
+#[derive(Clone, Serialize, Deserialize)]
+struct Game {
+    version: u8,
+    name: String,
+    wizard: bool,
+    look: usize,
+    depth: usize,
+    pos: [i32; 2],
+    prev: [i32; 2],
+    heading: usize,
+    level: i32,
+    silver: i32,
+    bank: i32,
+    wealth: i32,
+    food: i32,
+    water: i32,
+    bandages: i32,
+    weapon: i32,
+    armor: i32,
+    cloak: i32,
+    bells: usize,
+    training: [i32; 3],
+    turn: u32,
+    minutes: u64,
+    heat: i32,
+    fatigue: i32,
+    #[serde(default)]
+    casts: Vec<u64>,
+    health: Damage,
+    conviction: i32,
+    rng: u64,
+    foe: Option<Foe>,
+    floors: Vec<Floor>,
+    menu: String,
+    ended: bool,
+    falls: i32,
+    log: Vec<String>,
+    #[serde(skip)]
+    maps: Vec<Vec<String>>,
+}
+fn text(s: &str) -> String {
+    s.to_owned()
+}
+impl Game {
+    fn new(name: String, wizard: bool, look: usize, seed: u64) -> Self {
+        let mut g = Self {
+            version: 1,
+            name,
             wizard,
-            gate: false,
-            token: false,
-            cache: false,
-            drank: false,
-            hits: 0,
-            power: true,
-        }
+            look,
+            depth: 0,
+            pos: [1, 1],
+            prev: [1, 1],
+            heading: 1,
+            level: 1,
+            silver: 12,
+            bank: 0,
+            wealth: 1,
+            food: 4,
+            water: 4,
+            bandages: 1,
+            weapon: 0,
+            armor: 0,
+            cloak: 0,
+            bells: 0,
+            training: [0; 3],
+            turn: 0,
+            minutes: 480,
+            heat: 100,
+            fatigue: 0,
+            casts: Vec::new(),
+            health: Damage::default(),
+            conviction: 2,
+            rng: seed,
+            foe: None,
+            floors: vec![Floor::default(); 21],
+            menu: String::new(),
+            ended: false,
+            falls: 0,
+            log: vec![],
+            maps: floors(),
+        };
+        g.discover();
+        g
     }
-    fn tile(&self, (x, y): (i32, i32)) -> u8 {
-        *self
-            .map
-            .get(y as usize)
-            .and_then(|row| row.get(x as usize))
-            .unwrap_or(&b'#')
+    fn valid(&self) -> bool {
+        self.version == 1
+            && self.depth <= 20
+            && self.bells <= 20
+            && self.depth <= self.bells + 1
+            && self
+                .foe
+                .as_ref()
+                .is_none_or(|f| f.kind < 15 && (1..=20).contains(&f.level))
+            && self.heading < 4
+            && self.floors.len() == 21
+            && (0..=3).contains(&self.weapon)
+            && (0..=3).contains(&self.armor)
+            && self.tile() != '#'
+            && self.look <= 4
+            && (1..=20).contains(&self.level)
     }
-    fn hint(&self) -> &'static str {
-        match self.tile(self.pos) {
-            b'S' if self.token => "The chain is singing. Use the stair to return home.",
-            b'S' => "Walk east to the hanging rope. Bring the silver bell back here.",
-            b'J' => "The rope runs south. Running water echoes from the east.",
-            b'K' => "The frost drake is gone. A bell sounds to the east.",
-            b'F' if !self.drank => "Cold water falls from a cracked bell. Drink?",
-            b'F' => "Under the water you glimpse a chain leading back to the stair.",
-            b'B' if !self.token => "A silver bell lies in the frost. Take it?",
-            b'B' => "Return west, or follow the strange blue glow south.",
-            b'L' if !self.gate => "The stair chain! Pull it to open the northern grille.",
-            b'L' => "North leads home. Something glitters in the east.",
-            b'V' if !self.cache => "A purse frozen to the stones. Collect it?",
-            b'G' => "The grille is open. The stair lies north.",
-            _ if self.token => "The bell grows warmer as you approach the stair.",
-            _ => "Your footsteps break the silence.",
-        }
+    fn map(&self) -> &[String] {
+        &self.maps[self.depth]
     }
-    fn apply(&mut self, cmd: &str) -> &'static str {
-        if cmd == "look" {
-            return self.hint();
-        }
-        if cmd == "reset" || (self.phase == Phase::Home && cmd == "use") {
-            self.pos = (1, 1);
-            self.previous = self.pos;
-            self.heading = 1;
-            self.turn = 0;
-            self.gate = false;
-            self.cache = false;
-            self.drank = false;
-            self.token = false;
-            self.phase = Phase::Walk;
-            self.hits = 0;
-            self.power = true;
-            return self.hint();
-        }
-        if self.phase == Phase::Home {
-            return "You made it home. Play again?";
-        }
-        if self.phase == Phase::Duel {
-            match cmd {
-                "retreat" => {
-                    self.pos = self.previous;
-                    self.phase = Phase::Walk;
-                    self.turn += 1;
-                    return "You break away. The drake holds its ground.";
+    fn tile(&self) -> char {
+        at(self.map(), self.pos)
+    }
+    fn roll(&mut self) -> i32 {
+        self.rng = self
+            .rng
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.rng >> 32) % 20 + 1) as i32
+    }
+    fn discover(&mut self) {
+        let p = self.pos;
+        let d = self.depth;
+        let mut seen = vec![p];
+        for h in 0..4 {
+            let mut q = p;
+            for _ in 0..if h == self.heading { 3 } else { 1 } {
+                q = step(q, h);
+                seen.push(q);
+                if at(self.map(), q) == '#' || (at(self.map(), q) == 'G' && !self.floors[d].gate) {
+                    break;
                 }
-                "attack" => self.hits += 1,
-                "power" if self.power => {
-                    self.hits += 2;
-                    self.power = false;
-                }
-                _ => return "Choose a combat action.",
             }
-            self.turn += 1;
-            if self.hits >= 3 {
-                self.phase = Phase::Walk;
-                return self.hint();
+        }
+        let memory = &mut self.floors[d].seen;
+        for v in seen {
+            if !memory.contains(&v) {
+                memory.push(v)
             }
-            return if cmd == "power" {
-                "The drake staggers. Finish it!"
+        }
+    }
+    fn clock(&mut self, mins: u64) {
+        let before = self.minutes / 1440;
+        self.minutes += mins;
+        self.bank += ((self.minutes / 1440 - before) as i32) * self.wealth;
+    }
+    fn advance(&mut self) {
+        self.turn += 1;
+        self.clock(10);
+        if self.depth == 0 {
+            return;
+        }
+        if self.turn % 20 == 0 {
+            if self.food > 0 {
+                self.food -= 1
             } else {
-                "A glancing blow. The drake snaps back."
-            };
+                self.fatigue = (self.fatigue + 1).min(4)
+            }
+        }
+        if self.turn % 14 == 0 {
+            if self.water > 0 {
+                self.water -= 1
+            } else {
+                self.fatigue = (self.fatigue + 1).min(4)
+            }
+        }
+        let chill = self.chill();
+        self.heat = (self.heat - chill).max(0);
+        if self.heat == 0 && self.turn % 4 == 0 {
+            let save = self.roll();
+            self.health.save(save, self.tough(), 0);
+        }
+    }
+    fn chill(&self) -> i32 {
+        if self.depth == 0 {
+            return 0;
+        }
+        (1 + (self.depth as i32 - 1) / 4
+            - self.cloak
+            - self.training[2] / 3
+            - i32::from(self.floors[self.depth].lit) * 2)
+            .max(1)
+    }
+    fn tough(&self) -> i32 {
+        (if self.wizard { 1 } else { 3 }) + self.armor * 2 + self.training[1] / 3
+    }
+    fn defence(&self) -> i32 {
+        12 + self.level * 3 / 4 + self.training[1] / 2 - self.health.penalty() - self.fatigue
+    }
+    fn attack(&self) -> i32 {
+        3 + self.level + self.training[0] / 3 - self.health.penalty() - self.fatigue
+    }
+    fn power_cost(&self) -> bool {
+        self.fatigue < 3 && !self.health.disabled
+    }
+    fn power(&mut self) -> String {
+        let roll = self.roll();
+        let will = (if self.wizard { 4 } else { 2 }) + self.level / 2 + self.training[2] / 2
+            - self.health.penalty();
+        self.casts
+            .retain(|&time| self.minutes.saturating_sub(time) < 60);
+        let dc = 12 + self.level / 2 + self.fatigue + self.casts.len() as i32;
+        self.casts.push(self.minutes);
+        if roll + will < dc {
+            self.fatigue += 1
+        }
+        format!("Will {roll}+{will} vs {dc}  |  fatigue {}/4", self.fatigue)
+    }
+    fn arrive(&mut self, d: usize) {
+        self.depth = d;
+        self.pos = find(self.map(), 'S');
+        self.prev = self.pos;
+        self.heading = if d == 0 { 0 } else { 1 };
+        self.menu.clear();
+        self.discover()
+    }
+    fn rescue(&mut self) -> String {
+        self.foe = None;
+        let loss = self.silver - self.silver / 2;
+        self.silver -= loss;
+        self.falls += 1;
+        self.arrive(0);
+        self.pos = [1, 1];
+        self.heading = 1;
+        self.clock(1440);
+        self.restore();
+        self.discover();
+        self.menu = "Rescue".into();
+        format!("The bell called the night porter. You lost {loss} silver and a day. Your bank is safe.")
+    }
+    fn restore(&mut self) {
+        self.health = Damage::default();
+        self.heat = 100;
+        self.fatigue = 0;
+        self.conviction = 2 + self.level / 5;
+    }
+    fn fight(&mut self, cmd: &str) -> String {
+        if cmd == "retreat" {
+            let foe = self.foe.take().unwrap();
+            if foe.keeper {
+                self.floors[self.depth].foe = Some(foe)
+            }
+            self.pos = self.prev;
+            self.advance();
+            return text("You fall back one square. The warden remembers its injuries.");
+        }
+        if cmd == "power" && !self.power_cost() {
+            return text("Too weary. Strike, recover or retreat.");
+        }
+        if cmd == "rally" && self.conviction == 0 {
+            return text("Rest at the inn to regain Conviction.");
+        }
+        if !matches!(cmd, "power" | "attack" | "rally" | "guard") {
+            return text("Choose a combat action.");
+        }
+        self.advance();
+        if self.health.dying {
+            return self.rescue();
+        }
+        let mut f = self.foe.take().unwrap();
+        f.rounds += 1;
+        let old_wounds = f.track.wounds;
+        let mut summary = String::new();
+        let mut block = 0;
+        if cmd == "rally" {
+            self.conviction -= 1;
+            self.health.recover();
+            self.fatigue = (self.fatigue - 2).max(0);
+            block = 5;
+            summary.push_str("Second wind. ")
+        } else {
+            let power = cmd == "power";
+            if power {
+                let check = self.power();
+                self.log.push(check)
+            }
+            let fire = power && self.wizard;
+            let drive = power && !self.wizard;
+            let guard = cmd == "guard";
+            if guard {
+                block = 4
+            }
+            let atk = self.attack()
+                + if fire {
+                    3
+                } else if drive {
+                    -2
+                } else if guard {
+                    -3
+                } else {
+                    0
+                };
+            let defense = f.defense - f.track.penalty();
+            let roll = self.roll();
+            summary.push_str(&format!("You {roll}{atk:+} vs {defense}"));
+            if hits(roll, atk, defense) {
+                let damage = if fire {
+                    5 + self.level / 3
+                } else {
+                    (if self.wizard { 1 } else { 3 })
+                        + self.weapon
+                        + self.training[0] / 3
+                        + if drive { 4 } else { 0 }
+                };
+                let save = f.track.save(
+                    self.roll(),
+                    f.toughness,
+                    damage + if roll == 20 { 3 } else { 0 },
+                );
+                self.log.push(format!("{summary}   {save}"));
+                summary.push_str(&format!("  •  {}", f.track.label()));
+                if f.track.disabled || f.track.dying {
+                    let loot = 6 + f.level * 2;
+                    self.silver += loot;
+                    let floor = &mut self.floors[self.depth];
+                    if f.keeper {
+                        floor.cleared = true;
+                        floor.foe = None
+                    }
+                    self.log.push(summary);
+                    return format!(
+                        "{} falls. +{loot} silver. {}",
+                        f.name,
+                        if f.keeper {
+                            "Find the silver bell."
+                        } else {
+                            "The passage is safe."
+                        }
+                    );
+                }
+            } else {
+                summary.push_str("  miss")
+            }
+        }
+        if f.track.wounds > old_wounds {
+            self.foe = Some(f);
+            return format!("{summary}   /   Stunned. No counterattack.");
+        }
+        let special = f.rounds % 3 == 0 && block == 0;
+        if special {
+            match f.kind {
+                0 | 1 | 3 => {
+                    self.silver = (self.silver - 2).max(0);
+                    self.log.push(text("Cutpurse: up to 2 silver lost."))
+                }
+                4 | 7 | 8 | 12 => {
+                    self.fatigue = (self.fatigue + 1).min(4);
+                    self.log.push(text("Dread: one fatigue."))
+                }
+                5 if cmd != "power" => {
+                    f.track.recover();
+                    self.log.push(text("The troll knits a wound."))
+                }
+                13 | 14 => {
+                    self.heat = (self.heat - 15).max(0);
+                    self.log.push(text("The flame steals fifteen warmth."))
+                }
+                _ => {}
+            }
+        }
+        let roll = self.roll();
+        let atk = f.attack - f.track.penalty();
+        let defense = self.defence() + block;
+        if hits(roll, atk, defense) {
+            let sav = self.roll();
+            let bonus = self.tough();
+            let check = self.health.save(
+                sav,
+                bonus,
+                f.damage
+                    + if roll == 20 { 3 } else { 0 }
+                    + if special && matches!(f.kind, 2 | 6 | 9 | 10 | 11) {
+                        3
+                    } else {
+                        0
+                    },
+            );
+            self.log
+                .push(format!("{} {roll}{atk:+} vs {defense}   {check}", f.name));
+            summary.push_str(&format!("    /    Foe hits  •  {check}"));
+        } else {
+            summary.push_str(&format!("    /    Foe {roll}{atk:+} vs {defense}  miss"))
+        }
+        self.foe = Some(f);
+        summary
+    }
+    fn hint(&self) -> String {
+        let d = self.depth;
+        let f = &self.floors[d];
+        let s = match self.tile() {
+            'I' => "The Lantern Inn  /  Rest and recover. East to the shrine, south to the shop.",
+            'H' => "Shrine of the Thaw  /  Bring a bell to earn a level. South to the square.",
+            'P' => "The Kindling Shop  /  Gear and provisions. East to the square.",
+            'A' => "The vault  /  Silver here survives a fall. West to the square.",
+            'S' if d == 0 => "The well  /  Descend into the ice, or turn north for town.",
+            'S' => "The lift returns to town. Open it to head home or choose a depth.",
+            'K' if d == 1 => "The silver bell is east. A cold hearth stands on the way.",
+            'K' => "The warden has fallen. Find the bell on this floor.",
+            'J' if d == 1 => "A frozen rope leads south. A fountain sings to the east.",
+            'J' => "A knot in the rope marks the road to the warden. Try your map.",
+            'F' if !f.drank => {
+                return format!(
+                    "Saint of {}  /  Water stirs beneath the stone. Drink?",
+                    SAINTS[(d - 1) % 14]
+                )
+            }
+            'F' => "The water has stilled.",
+            'B' if self.bells >= d => {
+                "An empty plinth. Find the lift, or use the return cord on your map."
+            }
+            'B' if !f.cleared => "A knot seals the bell. Defeat the warden first.",
+            'B' => "The silver bell hangs by a single thread. Take it?",
+            'L' if !f.gate => "You remember this chain. Pull it to call the lift.",
+            'L' => "The chain goes all the way to town. Use it to leave.",
+            'G' => "The grille has risen. North to the stair.",
+            'U' if !f.lit => "Frost seals the hearth. Light it to warm this floor.",
+            'U' => "The embers are still warm. Rest your hands.",
+            'V' if !f.cache => "A purse in the ice. Take it?",
+            'C' => "The stones are clawed. This is a hunting ground.",
+            'D' if !f.riddle => "Two bells hang here. One lies about its weight. Inspect them.",
+            'R' => "A brass mirror reflects corridors you have never seen. Look closer?",
+            _ if d == 0 => {
+                "Hearthcross  /  North shrine  •  East bank  •  South well  •  West shop  •  NW inn"
+            }
+            _ if self.heat == 0 => "Freezing! Seek a hearth or use a return cord.",
+            _ if self.bells >= d => {
+                "The bell pulls toward home. Find the lift or use the return cord."
+            }
+            _ if f.cleared => "The warden's key hums. Seek the bell.",
+            _ => "Find the warden, claim the bell, return to the shrine.",
+        };
+        text(s)
+    }
+    fn walk(&mut self, back: bool) -> String {
+        let d = self.depth;
+        let q = step(self.pos, self.heading + if back { 2 } else { 0 });
+        let tile = at(self.map(), q);
+        if tile == '#' {
+            return text("Stone.");
+        }
+        if tile == 'G' && !self.floors[d].gate {
+            return text("A grille blocks the stair. The release hangs beyond it.");
+        }
+        self.prev = self.pos;
+        self.pos = q;
+        self.advance();
+        if self.health.dying {
+            return self.rescue();
+        }
+        if d == 0 {
+            return self.hint();
+        }
+        let f = &mut self.floors[d];
+        match tile {
+            'K' if !f.cleared => {
+                self.foe = Some(f.foe.take().unwrap_or_else(|| Foe::new(d as i32, true)));
+                return text("The warden bars the way. Strike, guard, rally or retreat.");
+            }
+            'C' if !f.side => {
+                f.side = true;
+                self.foe = Some(Foe::new(d as i32, false));
+                return text("An outcast breaks from the ice!");
+            }
+            'X' if !f.trap.contains(&q) => {
+                f.trap.push(q);
+                let roll = self.roll();
+                if roll + self.training[2] + 3 < 13 {
+                    self.heading = (self.heading + 2) % 4;
+                    self.heat = (self.heat - 24).max(0);
+                    return text(
+                        "A glass stair turns beneath you. Facing reversed. You lose 24 warmth.",
+                    );
+                }
+                return text("A click. You step clear before the glass stair turns.");
+            }
+            'T' => {
+                f.folded = true;
+                self.pos = find(self.map(), 'L');
+                self.heading = 0;
+                return text(
+                    "A bell rings backwards. You wake at a chain. Pull it to call the lift.",
+                );
+            }
+            _ => {}
+        }
+        if d > 1 && tile == '.' && !self.floors[d].fought && self.roll() == 1 && self.roll() < 5 {
+            self.floors[d].fought = true;
+            self.foe = Some(Foe::new(d as i32, false));
+            return text("Something has followed your footsteps.");
+        }
+        self.hint()
+    }
+    fn open(&mut self, menu: &str) -> String {
+        self.menu = menu.into();
+        self.hint()
+    }
+    fn interact(&mut self) -> String {
+        let d = self.depth;
+        match self.tile() {
+            'I' => self.open("Inn"),
+            'H' => self.open("Shrine"),
+            'P' => self.open("Shop"),
+            'A' => self.open("Bank"),
+            'S' => self.open("Lift"),
+            'B' if self.bells >= d => self.hint(),
+            'B' if self.floors[d].cleared => {
+                self.bells = d;
+                self.silver += 8 + d as i32;
+                if d % 4 == 0 {
+                    self.wealth += 1
+                }
+                self.menu = "Bell".into();
+                text(LINES[d])
+            }
+            'F' if !self.floors[d].drank => {
+                self.floors[d].drank = true;
+                self.water += 2;
+                self.health.recover();
+                self.fatigue = 0;
+                self.heat = 100;
+                let bonus = match (d - 1) % 4 {
+                    0 => {
+                        self.conviction += 1;
+                        "Conviction rises."
+                    }
+                    1 => {
+                        self.bank += 10;
+                        "Ten silver ring in the vault."
+                    }
+                    2 => {
+                        self.food += 3;
+                        "Three apples float to the surface."
+                    }
+                    _ => {
+                        self.bandages += 1;
+                        "The saint offers a bandage."
+                    }
+                };
+                format!("Warmth restored. You recover one injury. {bonus}")
+            }
+            'L' => {
+                self.floors[d].gate = true;
+                self.open("Lift")
+            }
+            'U' if !self.floors[d].lit => self.open("Hearth"),
+            'U' => {
+                self.heat = 100;
+                text("The iron holds its heat. Warmth restored.")
+            }
+            'V' if !self.floors[d].cache => {
+                self.floors[d].cache = true;
+                let n = 18 + d as i32;
+                self.silver += n;
+                self.bandages += 1;
+                format!("You recover {n} silver and a bandage.")
+            }
+            'D' if !self.floors[d].riddle => self.open("Echo"),
+            'R' => {
+                for c in ['S', 'K', 'B', 'F', 'U'] {
+                    let p = find(self.map(), c);
+                    if !self.floors[d].seen.contains(&p) {
+                        self.floors[d].seen.push(p)
+                    }
+                }
+                text("Five landmarks appear on your map. The mirror gives no directions.")
+            }
+            _ => self.hint(),
+        }
+    }
+    fn shop(&mut self, cmd: &str) -> String {
+        let (price, label) = match cmd {
+            "supplies" => (3, "3 rations and 3 waters"),
+            "bandage" => (4, "a bandage"),
+            "weapon" if self.weapon < 3 => (10 + 15 * self.weapon, "a better blade"),
+            "armor" if self.armor < 3 => (12 + 18 * self.armor, "better armor"),
+            "cloak" if self.cloak < 3 => (14 + 18 * self.cloak, "a warmer coat"),
+            _ => return text("Already at maximum."),
+        };
+        if self.silver < price {
+            return text("You need more silver. Check the bank.");
+        }
+        self.silver -= price;
+        match cmd {
+            "supplies" => {
+                self.food += 3;
+                self.water += 3
+            }
+            "bandage" => self.bandages += 1,
+            "weapon" => self.weapon += 1,
+            "armor" => self.armor += 1,
+            _ => self.cloak += 1,
+        }
+        format!("Bought {label} for {price} silver.")
+    }
+    fn service(&mut self, cmd: &str) -> String {
+        let d = self.depth;
+        if cmd == "close" {
+            self.menu.clear();
+            return self.hint();
+        }
+        match (self.menu.as_str(), cmd) {
+            ("Shop", _) => self.shop(cmd),
+            ("Inn", "rest") => {
+                let cost = self.silver.min(3);
+                self.silver -= cost;
+                self.restore();
+                self.food = self.food.max(2);
+                self.water = self.water.max(2);
+                self.clock(1440 - self.minutes % 1440 + 480);
+                self.menu.clear();
+                format!(
+                    "A new morning. Restored for {cost} silver. The bank has your daily income."
+                )
+            }
+            ("Bank", "deposit") => {
+                self.bank += self.silver;
+                self.silver = 0;
+                text("Your purse is safe.")
+            }
+            ("Bank", "withdraw") => {
+                self.silver += self.bank;
+                self.bank = 0;
+                text("You empty your account.")
+            }
+            ("Bank", "ten") => {
+                let n = self.bank.min(10);
+                self.silver += n;
+                self.bank -= n;
+                format!("Withdrew {n} silver.")
+            }
+            ("Shrine", "end") if self.bells == 20 => {
+                self.ended = true;
+                self.menu = "Dawn".into();
+                text("For the first time in a century, the town hears birdsong.")
+            }
+            ("Shrine", "might" | "ward" | "lore")
+                if self.level <= self.bells as i32 && self.level < 20 =>
+            {
+                let i = match cmd {
+                    "might" => 0,
+                    "ward" => 1,
+                    _ => 2,
+                };
+                self.training[i] += 1;
+                self.level += 1;
+                self.restore();
+                format!("Level {}. Your vows are remembered.", self.level)
+            }
+            ("Lift", "town") if d > 0 => {
+                self.arrive(0);
+                text("The cage climbs into morning. North to the square, then north to the shrine.")
+            }
+            ("Lift", _) if cmd.starts_with("floor ") => {
+                let dest = cmd[6..].parse::<usize>().unwrap_or(0);
+                if dest == 0 || dest > (self.bells + 1).min(20) {
+                    return text("The lift cannot reach that floor.");
+                }
+                self.arrive(dest);
+                if dest == 1 {
+                    text("Three steps east. At the rope, turn south. Seek the warden.")
+                } else {
+                    self.hint()
+                }
+            }
+            ("Hearth", "fire") if self.wizard && self.power_cost() => {
+                let receipt = self.power();
+                self.silver += 4;
+                self.ignite();
+                format!("Fire Shaping frees four silver in the grate. {receipt}")
+            }
+            ("Hearth", "crank") => {
+                self.clock(60);
+                self.ignite();
+                text("One hour at the crank. The hearth flares and the ice retreats.")
+            }
+            ("Echo", "high" | "low") => {
+                self.floors[d].riddle = true;
+                self.menu.clear();
+                if (cmd == "low") == (d % 2 == 0) {
+                    self.conviction += 2;
+                    self.bank += 12;
+                    text("The heavy bell breaks open. Two Conviction and twelve banked silver.")
+                } else {
+                    self.heading = (self.heading + 2) % 4;
+                    self.fatigue = (self.fatigue + 1).min(4);
+                    text("You hear your own last breath. +1 fatigue. You turn away.")
+                }
+            }
+            ("Return", "recall") => {
+                let cost = self.silver / 4;
+                self.silver -= cost;
+                self.arrive(0);
+                format!("The ferryman takes {cost} silver. You keep the bell.")
+            }
+            _ => text("That choice is unavailable."),
+        }
+    }
+    fn ignite(&mut self) {
+        self.floors[self.depth].lit = true;
+        self.heat = 100;
+        self.fatigue = (self.fatigue - 1).max(0);
+        self.menu.clear()
+    }
+    fn action(&mut self, cmd: &str) -> String {
+        if self.foe.is_some() {
+            return self.fight(cmd);
+        }
+        if !self.menu.is_empty() {
+            return self.service(cmd);
         }
         match cmd {
             "left" | "right" => {
                 self.heading = (self.heading + if cmd == "left" { 3 } else { 1 }) % 4;
                 self.hint()
             }
-            "role" if self.turn == 0 => {
-                self.wizard = !self.wizard;
-                self.hint()
+            "forward" | "back" => self.walk(cmd == "back"),
+            "use" => self.interact(),
+            "recall" if self.depth > 0 => self.open("Return"),
+            "heal" if self.bandages > 0 && self.health != Damage::default() => {
+                self.bandages -= 1;
+                self.health.recover();
+                text("You bind the worst injury.")
             }
-            "forward" | "back" => {
-                let (dx, dy) = STEP[self.heading];
-                let d = if cmd == "back" { -1 } else { 1 };
-                let next = (self.pos.0 + d * dx, self.pos.1 + d * dy);
-                let t = self.tile(next);
-                if t == b'#' {
-                    return "The way is sealed.";
-                }
-                if t == b'G' && !self.gate {
-                    return "A heavy grille. The chain is on the far side.";
-                }
-                self.previous = self.pos;
-                self.pos = next;
-                self.turn += 1;
-                if t == b'K' && self.hits < 3 {
-                    self.phase = Phase::Duel;
-                    return "A frost drake bars the passage!";
-                }
-                if t == b'T' {
-                    self.pos = (1, 5);
-                    self.heading = 0;
-                    return "The world folds. Pull the familiar chain.";
-                }
-                self.hint()
-            }
-            "use" => {
-                let message = match self.tile(self.pos) {
-                    b'B' if !self.token => {
-                        self.token = true;
-                        "Silver bell recovered. Go west or brave the blue light to the south."
-                    }
-                    b'L' if !self.gate => {
-                        self.gate = true;
-                        "Iron scrapes above. North to the stair, east for silver."
-                    }
-                    b'F' if !self.drank => {
-                        self.drank = true;
-                        self.power = true;
-                        "The spring restores your special move."
-                    }
-                    b'V' if !self.cache => {
-                        self.cache = true;
-                        "You pocket 20 silver. Head west to the chain."
-                    }
-                    b'S' if self.token => {
-                        self.phase = Phase::Home;
-                        "The inn falls silent as the little bell rings."
-                    }
-                    _ => return self.hint(),
-                };
-                self.turn += 1;
-                message
-            }
-            _ => "That action is unavailable.",
+            "heal" => text("No injury to bind or out of bandages."),
+            _ => self.hint(),
         }
     }
-    fn reply(&self, msg: &str) -> String {
-        // The protocol uses only internal labels, integers and booleans.
-        format!(
-            r#"{{"x":{},"y":{},"heading":{},"phase":"{:?}","turn":{},"wizard":{},"gate":{},"bell":{},"cache":{},"hits":{},"power":{},"tile":"{}","msg":"{}"}}"#,
-            self.pos.0,
-            self.pos.1,
-            self.heading,
-            self.phase,
-            self.turn,
-            self.wizard,
-            self.gate,
-            self.token,
-            self.cache,
-            self.hits,
-            self.power,
-            self.tile(self.pos) as char,
-            msg
-        )
+    fn apply(&mut self, cmd: &str) -> String {
+        let mut msg = self.action(cmd);
+        if self.health.dying {
+            msg = self.rescue()
+        }
+        self.discover();
+        if !matches!(cmd, "left" | "right" | "forward" | "back" | "close") || self.foe.is_some() {
+            self.log.push(msg.clone())
+        }
+        if self.log.len() > 12 {
+            self.log.drain(..self.log.len() - 12);
+        }
+        msg
+    }
+    fn view(&self, msg: String) -> Value {
+        let mut obj = serde_json::to_value(self).unwrap();
+        let o = obj.as_object_mut().unwrap();
+        o.remove("floors");
+        let d = self.depth;
+        for (k,v) in json!({"map":self.map(),"floor":self.floors[d],"title":TITLES[d],"tile":self.tile(),"x":self.pos[0],"y":self.pos[1],"phase":if self.foe.is_some(){"Duel"}else{"Walk"},"condition":self.health.label(),"attack":self.attack(),"defense":self.defence(),"tough":self.tough(),"power":self.power_cost(),"chill":self.chill(),"msg":msg}).as_object().unwrap(){o.insert(k.clone(),v.clone());}
+        obj
     }
 }
-
+struct Save(PathBuf);
+impl Save {
+    fn read(&self) -> Option<Game> {
+        let mut g: Game = serde_json::from_slice(&fs::read(&self.0).ok()?).ok()?;
+        g.maps = floors();
+        g.valid().then_some(g)
+    }
+    fn write(&self, g: &Game) -> io::Result<()> {
+        let tmp = self.0.with_extension(format!("{}.tmp", std::process::id()));
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(&serde_json::to_vec(g)?)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(tmp, &self.0)
+    }
+}
 fn main() -> io::Result<()> {
-    let path = std::env::args().nth(1).expect("pass path to bellworks.txt");
-    let data = std::fs::read_to_string(path)?;
-    let mut run = Run::new(&data, false);
+    let root = PathBuf::from(std::env::args_os().nth(1).expect("save directory"));
+    fs::create_dir_all(&root)?;
+    let mut active: Option<(Save, Game)> = None;
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
-        let cmd = line?;
+        let line = line?;
+        let cmd = line.trim();
         if cmd == "quit" {
             break;
         }
-        let msg = run.apply(&cmd);
-        writeln!(out, "{}", run.reply(msg))?;
+        let slot = |i: usize| Save(root.join(format!("hero-{i}.json")));
+        let mut parts = cmd.split_whitespace();
+        let verb = parts.next().unwrap_or("");
+        let answer = if verb == "slots" {
+            let list: Vec<_> = (1..=3)
+                .map(|i| match slot(i).read() {
+                    Some(g) => format!(
+                        "{}    /    Lv {}    /    {} bells",
+                        g.name, g.level, g.bells
+                    ),
+                    None if slot(i).0.exists() => text("Unreadable save"),
+                    None => String::new(),
+                })
+                .collect();
+            json!({"slots":list})
+        } else {
+            let mut msg = None;
+            if matches!(verb, "new" | "load") {
+                let i = parts
+                    .next()
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+                let save = slot(i);
+                let game = if !(1..=3).contains(&i) {
+                    None
+                } else if verb == "load" {
+                    save.read()
+                } else {
+                    let wizard = parts.next() == Some("wizard");
+                    let look = parts
+                        .next()
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .unwrap_or(0)
+                        .min(4);
+                    let name: String = parts
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .chars()
+                        .take(16)
+                        .collect();
+                    let seed = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_nanos() as u64;
+                    Some(Game::new(
+                        if name.is_empty() { text("Ash") } else { name },
+                        wizard,
+                        look,
+                        seed,
+                    ))
+                };
+                active = game.map(|g| (save, g));
+            } else if let Some((_, g)) = &mut active {
+                msg = Some(g.apply(cmd))
+            }
+            if let Some((save, g)) = &active {
+                let prompt = msg.unwrap_or_else(|| {
+                    if g.foe.is_some() {
+                        text("The fight resumes.")
+                    } else {
+                        g.hint()
+                    }
+                });
+                let mut view = g.view(prompt);
+                if let Err(e) = save.write(g) {
+                    view["msg"] = json!(format!("SAVE FAILED: {e}"));
+                    view["save_failed"] = json!(true)
+                }
+                view
+            } else {
+                json!({"error":"Could not read this character."})
+            }
+        };
+        writeln!(out, "{answer}")?;
         out.flush()?;
     }
     Ok(())
 }
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    const MAP: &str = include_str!("../../client/bellworks.txt");
-    fn play(r: &mut Run, seq: &str) {
-        for c in seq.chars() {
-            r.apply(match c {
-                'w' => "forward",
-                's' => "back",
-                'a' => "left",
-                'd' => "right",
-                'e' => "use",
-                'x' => "retreat",
-                '1' => "attack",
-                '2' => "power",
-                _ => panic!(),
-            });
-        }
-    }
-    #[test]
-    fn controls_are_not_turns() {
-        let mut r = Run::new(MAP, false);
-        play(&mut r, "saaaawss");
-        assert_eq!((r.pos, r.turn, r.heading), ((1, 1), 2, 1));
-        play(&mut r, "dww");
-        assert_eq!(r.pos, (1, 2));
-        assert!(!r.gate);
-    }
-    #[test]
-    fn both_roles_and_both_returns() {
-        for wizard in [false, true] {
-            for shortcut in [false, true] {
-                let mut r = Run::new(MAP, wizard);
-                play(&mut r, "wwwdww");
-                assert_eq!(r.phase, Phase::Duel);
-                play(&mut r, "wwe2");
-                let turn = r.turn;
-                play(&mut r, "2");
-                assert_eq!((r.hits, r.turn), (2, turn));
-                play(&mut r, "1awwwe");
-                assert!(r.token);
-                if shortcut {
-                    play(&mut r, "dww");
-                    assert_eq!((r.pos, r.heading), ((1, 5), 0));
-                    play(&mut r, "edwwwesssawwww");
-                    assert!(r.cache && r.gate);
-                } else {
-                    play(&mut r, "sssdssasss");
-                }
-                assert_eq!(r.pos, (1, 1));
-                play(&mut r, "e");
-                assert_eq!(r.phase, Phase::Home);
-            }
-        }
-    }
-    #[test]
-    fn spring_and_retreat() {
-        let mut r = Run::new(MAP, true);
-        play(&mut r, "wwwdww2x");
-        assert_eq!(r.pos, (4, 2));
-        play(&mut r, "sawwwe");
-        assert!(r.power);
-        play(&mut r, "sssdww");
-        assert_eq!(r.phase, Phase::Duel);
-        play(&mut r, "1");
-        assert_eq!(r.phase, Phase::Walk);
-        r.apply("reset");
-        assert_eq!(r.reply(""), Run::new(MAP, true).reply(""));
-    }
-}
+mod tests;

@@ -1,0 +1,15 @@
+TWENTY BELOW    |    Windows x64    |    0.2 expedition build
+
+Extract the entire folder. Start Twenty Below.exe. No installation, Rust toolchain or network connection is needed for play.
+
+Pick an empty slot and a role. Click your name to change it. Press Enter to finish typing. A look is cosmetic. The character sheet lists the equipment that counts.
+
+From the inn, step east once to the shrine. Turn right and take two steps south to the well. Use the lift. On the first floor step east three times, turn right and walk twice. The warden is waiting.
+
+W / S or arrows move one square. A / D turn. E interacts. Tab opens your map. I shows your hero and rolls. H uses a bandage. M switches motion. Esc backs out. Use a number or click an action. On a controller, use the D-pad and A, B for back, X for map, Y for your hero, Start for the menu.
+
+Win the fight and find the bell. Retreat preserves warden injuries. Bank silver before taking risks. If you fall, rescue costs a day and half the money in your purse. The return cord in your map works outside combat. Visit the shrine for levels. Ring all twenty bells there to finish.
+
+Each action saves locally in the heroes folder under %APPDATA%\Godot\app_userdata\Twenty Below. Close one copy before opening another. Back up that folder before switching builds.
+
+This is an unsigned Windows playtest. Creature progression and damage use house rules. Temporary character outfits and monster models are visual stand-ins. The game folder includes Godot and a separate Rust simulation. See licenses for third-party notices.

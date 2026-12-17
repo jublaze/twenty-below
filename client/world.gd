@@ -1,7 +1,7 @@
 extends Node3D
 
 const TILE = 5.0
-const STONE = [0x38404f, 0x41485a, 0x39465a, 0x475160, 0x3b4853, 0x424758]
+var STONE = [0x38404f, 0x41485a, 0x39465a, 0x475160, 0x3b4853, 0x424758]
 const GOLD = 0xc9954e
 const FIRE = 0xffb552
 const ICE = 0x61ecff
@@ -137,16 +137,36 @@ func arch(p: Vector3, yaw: float):
 		solid(p+axis*Vector3(2.25*sin(angle),2.45+1.44*cos(angle),0),Vector3(0.54-absf(angle)*0.1,0.47,0.56),0x9b774c if j==0 else STONE[(j+6)%6],yaw,-angle)
 
 
-func make(path: String):
-	rng.seed = 412
-	row_data = FileAccess.get_file_as_string(path).strip_edges().replace("\r","").split("\n")
+var hearth: Node3D
+var warden: Node3D
+
+func sign_at(p: Vector3, word: String, color: Color):
+	var signpost := Label3D.new()
+	signpost.text = word
+	signpost.position = p+Vector3.UP*2.08
+	signpost.font_size = 60
+	signpost.pixel_size = 0.004
+	signpost.outline_size = 17
+	signpost.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	signpost.modulate = color
+	add_child(signpost)
+
+func make(rows: Array, depth: int):
+	rng.seed = 412+depth
+	var zone := int(ceil(depth/4.0))
+	var palette := [0x805540,0x39465a,0x24515a,0x574870,0x61423e,0x566880]
+	for i in 6:
+		var tint := Color.hex((palette[zone]<<8)|255).lightened(i*0.033)
+		STONE[i] = tint.to_rgba32()>>8
+	row_data = PackedStringArray(rows)
 	for y in row_data.size():
 		for x in row_data[y].length():
 			var mark := row_data[y][x]
 			if mark=="#":
 				continue
 			var p := Vector3(x*TILE,0,y*TILE)
-			solid(p+Vector3.UP*4.35,Vector3(5.1,0.4,5.1),0x1d2330)
+			if depth>0:
+				solid(p+Vector3.UP*4.35,Vector3(5.1,0.4,5.1),0x1d2330)
 			solid(p-Vector3.UP*0.15,Vector3(5,0.22,5),0x172126)
 			for i in 4:
 				for j in 4:
@@ -156,11 +176,71 @@ func make(path: String):
 				var edge := p+Vector3(d.x,0,d.y)*2.5
 				if row_data[y+d.y][x+d.x]=="#":
 					wall(edge,-PI/2*i)
+					if depth==0:
+						var axis := Basis(Vector3.UP,-PI/2*i)
+						for side in [-1.0,1.0]:
+							var pane: Vector3 = edge+axis*Vector3(side*1.28,1.82,0.2)
+							box(self,pane,Vector3(0.74,1.2,0.05),0xffb756,true).rotation.y=-PI/2*i
+							solid(pane+axis*Vector3(0,0,0.06),Vector3(0.08,1.3,0.08),0x3b201b,-PI/2*i)
+							solid(pane+axis*Vector3(0,0,0.08),Vector3(0.85,0.085,0.08),0x3b201b,-PI/2*i)
+						for j in 6:
+							solid(edge+axis*Vector3(0,3.85+j*0.32,0.48-j*0.29),Vector3(5,0.38,0.52),0x433344,-PI/2*i)
+					elif zone>1:
+						var axis := Basis(Vector3.UP,-PI/2*i)
+						for j in 6:
+							var h := rng.randf_range(0.36,1.6)
+							var point: Vector3 = edge+axis*Vector3(j*0.8-2,3.65-h/2,0.28)
+							if zone==4:
+								solid(point,Vector3(0.17,3.2,0.17),0xaa6941)
+							elif zone==3:
+								solid(point,Vector3(0.42,h,0.16),0x967ab2,0.8,0.3)
+							else:
+								cylinder(self,point,0.012,0.16,h,0x88c9d7)
 				elif i<2:
 					arch(edge,-PI/2*i)
-			if mark in ["J","S","K","B","L","F","V"]:
+			if depth==0 or mark in ["J","S","K","B","L","F","V"]:
 				lamp(p+Vector3(-1.87,0,-1.82))
+			if depth==0:
+				var word: String = {"I":"THE LANTERN INN","H":"SHRINE","A":"BANK","S":"THE WELL","P":"SHOP"}.get(mark,"")
+				if word:
+					sign_at(p+Vector3(0.67,0.28,0.7),word,Color("ffe2a6"))
+					cylinder(self,p+Vector3(1.35,0.5,1.4),0.52,0.47,1,0x655242)
+					cylinder(self,p+Vector3(1.35,1.08,1.4),0.61,0.58,0.16,GOLD)
+				continue
+			if mark=="F":
+				var saint := model("saint"+str((depth-1)%14),p+Vector3(1.68,0.62,0))
+				saint.rotation.y = -PI/2
+				var bounds := AABB()
+				for node in saint.find_children("*","MeshInstance3D",true,false):
+					var bb: AABB = saint.global_transform.affine_inverse()*node.global_transform*node.get_aabb()
+					bounds = bounds.merge(bb) if bounds.has_volume() else bb
+				saint.scale = Vector3.ONE*1.65/maxf(0.1,bounds.size.y)
+				cylinder(self,p+Vector3(1.68,0.31,0),0.75,0.7,0.62,0x56697a)
+				glow_at(p+Vector3.UP*1.9,ICE,1.4,4)
+			if mark=="U":
+				var pos := p+Vector3(-1.65,0,1.52)
+				cylinder(self,pos+Vector3.UP*0.5,0.35,0.21,1,0x604536)
+				cylinder(self,pos+Vector3.UP,0.23,0.56,0.32,GOLD)
+				hearth=anchor(pos)
+				for i in 6:
+					cylinder(hearth,Vector3(sin(i)*0.24,1.42,cos(i)*0.24),0.17,0,0.57+0.1*i,FIRE,true)
+				var fire := OmniLight3D.new()
+				fire.light_color=Color("ff974e")
+				fire.light_energy=5
+				fire.position.y=1.8
+				hearth.add_child(fire)
+			if mark in ["D","R","C"]:
+				var altar := p+Vector3(-1.55,0,1.55)
+				cylinder(self,altar+Vector3.UP*0.7,0.35,0.29,1.4,0x594457)
+				var gem := box(self,altar+Vector3.UP*1.8,Vector3(0.35,0.35,0.35),{"D":GOLD,"R":ICE,"C":0xe5414f}[mark],true)
+				gem.rotation=Vector3(0.6,0.2,0.7)
 			if mark=="K":
+				warden=anchor(p)
+				var seal := TorusMesh.new()
+				seal.inner_radius=0.42
+				seal.outer_radius=0.47
+				part(warden,seal,Vector3.UP*1.42,0xe35043,true).rotation.x=PI/2
+				box(warden,Vector3.UP*1.42,Vector3(0.21,0.9,0.21),0xf44b3b,true)
 				lamp(p+Vector3(-1.85,0,1.83))
 				glow_at(p+Vector3(1.8,2,0),0x96cfff,3.2,4.3)
 			if mark in ["S","L"]:
@@ -223,7 +303,7 @@ func model(key: String, p: Vector3) -> Node3D:
 					# Clips are optional. The camera works with static models too.
 				return root
 	# Public stand-ins are simple board pieces with a contrasting face marker.
-	var tint: int = {"fighter":0x308780,"wizard":0x7454bd,"enemy":0xa24c34,"spring":0x80a1b8}[key]
+	var tint: int = {"fighter":0x308780,"wizard":0x7454bd,"enemy":0xa24c34,"alyssa":0x6f9968,"orinda":0xd49e61,"regis":0x3261aa}.get(key,0x80a1b8)
 	cylinder(root,Vector3.UP*0.48,0.41,0.22,0.96,tint)
 	cylinder(root,Vector3.UP*1.12,0.29,0.24,0.41,GOLD)
 	box(root,Vector3(0,1.14,0.24),Vector3(0.38,0.095,0.04),ICE,true)
@@ -232,4 +312,40 @@ func model(key: String, p: Vector3) -> Node3D:
 	if key=="enemy":
 		for side in [-1,1]:
 			cylinder(root,Vector3(side*0.22,1.43,0),0.11,0,0.4,tint)
+	return root
+
+func creature(kind: int, level: int) -> Node3D:
+	if kind==14:
+		var drake := model("enemy",Vector3.ZERO)
+		drake.scale=Vector3.ONE*(1.65 if drake.has_meta("player") else 0.94)
+		return drake
+	var root := anchor(Vector3.ZERO)
+	var skin: int = [0xab6536,0x64804a,0x588773,0xab7452,0xbd7887,0x677a52,0x906142,0x54407e,0x779da1,0x6f4641,0xa07761,0x6d8aaa,0xb2adb8,0x9f3829][kind]
+	var trim := 0xe9b951 if level>=12 else 0x9c8273
+	var shape := 0.80 if kind in [0,1,3] else (1.08 if kind in [5,10,11] else 0.95)
+	root.scale=Vector3.ONE*shape
+	cylinder(root,Vector3.UP*0.79,0.36,0.42,0.62,0x352a37)
+	cylinder(root,Vector3.UP*0.65,0.4,0.394,0.09,trim)
+	cylinder(root,Vector3.UP*1.35,0.36,0.32,0.54,skin)
+	cylinder(root,Vector3.UP*1.64,0.36,0.22,0.17,0x302838)
+	if kind in [0,5,6,9]:
+		box(root,Vector3(0,1.26,0.35),Vector3(0.45,0.22,0.34),skin)
+	for side in [-1.0,1.0]:
+		var x: float=side*0.21
+		cylinder(root,Vector3(x,0.28,0),0.15,0.14,0.51,0x33283a)
+		box(root,Vector3(x,0.105,0.07),Vector3(0.27,0.2,0.42),0x211e29)
+		cylinder(root,Vector3(x*2.18,0.86,0.115),0.105,0.14,0.52,skin).rotation.x=-0.48
+		cylinder(root,Vector3(x*2.1,1.04,0),0.2,0.13,0.24,trim)
+		box(root,Vector3(x*0.77,1.44,0.31),Vector3(0.155,0.064,0.058),0xffc141,true).rotation.z=side*0.26
+		cylinder(root,Vector3(x*1.48,1.58,0),0.15,0,0.54,0xfce2ba if kind in [9,13] else skin).rotation.z=-side*(0.6 if kind in [0,9,13] else 1.14)
+		if kind in [4,12,13]:
+			box(root,Vector3(x*2.25,1.13,-0.25),Vector3(0.48,0.97,0.11),skin).rotation.z=-side*0.5
+		if kind in [2,5,8,9,12]:
+			cylinder(root,Vector3(x*0.68,1.23,0.39),0.057,0,0.22,0xf2dcac)
+		if level>10:
+			cylinder(root,Vector3(x,1.79,0.16),0.08,0,0.33,trim)
+	if kind==0:
+		cylinder(root,Vector3(0,0.53,-0.45),0.04,0.165,0.87,skin).rotation.x=1.1
+	if kind==3:
+		cylinder(root,Vector3(0,1.05,0.34),0.065,0.26,0.54,0x904222)
 	return root
