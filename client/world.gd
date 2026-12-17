@@ -1,5 +1,14 @@
 extends Node3D
 
+const Stonework=preload("res://stonework.gd")
+
+func trim(node:Node3D,surface:ArrayMesh,at:Vector3,yaw:float):
+	var cut:=MeshInstance3D.new()
+	cut.mesh=surface
+	cut.position=at
+	cut.rotation.y=yaw
+	node.add_child(cut)
+
 const TILE = 5.0
 var STONE = [0x38404f, 0x41485a, 0x39465a, 0x475160, 0x3b4853, 0x424758]
 const GOLD = 0xc9954e
@@ -149,16 +158,28 @@ func arch(p: Vector3, yaw: float):
 var hearth: Node3D
 var warden: Node3D
 
-func sign_at(p: Vector3, word: String, color: Color):
-	var signpost := Label3D.new()
-	signpost.text = word
-	signpost.position = p+Vector3.UP*2.08
-	signpost.font_size = 60
-	signpost.pixel_size = 0.004
-	signpost.outline_size = 17
-	signpost.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	signpost.modulate = color
-	add_child(signpost)
+func sign_at(stall:Node3D,word:String):
+	var plaque:=Vector3(0,2.24,.11)
+	for n in 3:
+		var shape:=SphereMesh.new()
+		shape.radius=.5
+		shape.height=1
+		var panel:=part(stall,shape,plaque+Vector3.BACK*.018*n,[0x351e1a,0xc59751,0x362428][n])
+		panel.scale=Vector3(1.49-n*.06,.49-n*.047,.07)
+	for side in [-1,1]:
+		cylinder(stall,plaque+Vector3(.43*side,.32,0),.016,.016,.36,GOLD)
+	var signpost:=Label3D.new()
+	signpost.text="  ".join(word.split(""))
+	var font:=SystemFont.new()
+	font.font_names=PackedStringArray(["Georgia","Garamond"])
+	font.font_weight=700
+	signpost.font=font
+	signpost.font_size=82
+	signpost.position=plaque+Vector3.BACK*.087
+	signpost.pixel_size=.00188
+	signpost.outline_size=2
+	signpost.modulate=Color("ffe4a4")
+	stall.add_child(signpost)
 
 func standard(p:Vector3,yaw:float,zone:int):
 	var axis:=Basis(Vector3.UP,yaw)
@@ -181,6 +202,7 @@ func standard(p:Vector3,yaw:float,zone:int):
 		solid(badge+Vector3.UP*y,Vector3(0.12,0.12,0.03),GOLD,yaw,PI/4)
 
 func make(rows: Array, depth: int, kind:int, facts:Dictionary):
+	hero_index=clampi(int(facts.get("look",0)),0,4)
 	prepare_stone()
 	rng.seed = 412+depth
 	var zone := int(ceil(depth/4.0))
@@ -209,14 +231,7 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 					if mark in ["K","B","~"] or (depth>0 and mark=="." and (x*3+y*7+i+depth)%7==0):
 						standard(edge,-PI/2*i,zone)
 					if depth==0:
-						var axis := Basis(Vector3.UP,-PI/2*i)
-						for side in [-1.0,1.0]:
-							var pane: Vector3 = edge+axis*Vector3(side*1.28,1.82,0.2)
-							box(self,pane,Vector3(0.74,1.2,0.05),0x96602f,true).rotation.y=-PI/2*i
-							solid(pane+axis*Vector3(0,0,0.06),Vector3(0.08,1.3,0.08),0x3b201b,-PI/2*i)
-							solid(pane+axis*Vector3(0,0,0.08),Vector3(0.85,0.085,0.08),0x3b201b,-PI/2*i)
-						for j in 6:
-							solid(edge+axis*Vector3(0,3.85+j*0.32,0.48-j*0.29),Vector3(5,0.38,0.52),0x433344,-PI/2*i)
+						trim(self,Stonework.new().facade((x+y+i)%3),edge,-PI/2*i)
 					elif zone>1:
 						var axis := Basis(Vector3.UP,-PI/2*i)
 						for j in 6:
@@ -229,7 +244,8 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 							else:
 								cylinder(self,point,0.012,0.16,h,0x88c9d7)
 				elif i<2:
-					arch(edge,-PI/2*i)
+					if depth==0:trim(self,Stonework.new().arch(),edge,-PI/2*i)
+					else:arch(edge,-PI/2*i)
 			if depth>0 and mark in ["J","S","B","L","V"]:
 				lamp(p+Vector3(-1.87,0,-1.82))
 			if depth==0:
@@ -367,23 +383,39 @@ func resident_sprite(parent:Node3D,index:int)->bool:
 	parent.set_meta("citizen",true)
 	return true
 
+# Repeated encounters and trips home share imported meshes, skins and clips.
+static var models:Dictionary={}
+func actor_for(key:String,path:String)->Node3D:
+	if models.has(key):
+		var cached:PackedScene=models[key]
+		models.erase(key)
+		models[key]=cached
+		return cached.instantiate()
+	var doc:=GLTFDocument.new()
+	var data:=GLTFState.new()
+	if doc.append_from_file(path,data)!=OK:return null
+	var actor:=doc.generate_scene(data) as Node3D
+	if actor:
+		var packed:=PackedScene.new()
+		for node in actor.find_children("*","Node",true,false):
+			node.owner=actor
+		if packed.pack(actor)==OK:
+			if models.size()>=12:models.erase(models.keys()[0])
+			models[key]=packed
+	return actor
+
 func model(key: String, p: Vector3) -> Node3D:
 	var root := anchor(p)
-	if (key.begins_with("local") or key=="pip") and resident_sprite(root,6 if key=="pip" else int(key.right(1))):
-		return root
 	var path := ProjectSettings.globalize_path("res://../.private/"+key+".glb")
 	if FileAccess.file_exists(path) and not OS.get_cmdline_user_args().has("--standins"):
-		var doc := GLTFDocument.new()
-		var data := GLTFState.new()
-		if doc.append_from_file(path,data)==OK:
-			var actor := doc.generate_scene(data)
-			if actor:
-				root.add_child(actor)
-				var players := actor.find_children("*","AnimationPlayer",true,false)
-				if not players.is_empty():
-					root.set_meta("player",players[0])
-					# Clips are optional. The camera works with static models too.
-				return root
+		var actor:=actor_for(key,path)
+		if actor:
+			root.add_child(actor)
+			var players:=actor.find_children("*","AnimationPlayer",true,false)
+			if not players.is_empty():root.set_meta("player",players[0])
+			return root
+	if (key.begins_with("local") or key=="pip") and resident_sprite(root,6 if key=="pip" else int(key.right(1))):
+		return root
 	# Public stand-ins are simple board pieces with a contrasting face marker.
 	if not key.begins_with("saint"):
 		var suit:=Cast.new()
@@ -453,11 +485,7 @@ func resident(mark:String,p:Vector3):
 			cylinder(stall,corner+Vector3.UP*1.47,0.06,0.059,2.94,0x63401f)
 			cylinder(stall,corner+Vector3.UP*2.08,0.101,0.1,0.21,GOLD)
 		var color:int=[0x91353a,0x3b5966,0x417453,0x633e67][slot]
-		for i in 11:
-			var x:=i*0.245-1.225
-			var fabric:=color if i%2==0 else 0xc5a572
-			box(stall,Vector3(x,2.88,-0.32),Vector3(0.247,0.08,1.86),fabric).rotation.x=0.19
-			cylinder(stall,Vector3(x,2.61,0.6),0.03,0.13,0.22,fabric)
+		trim(stall,Stonework.new().awning(Color.hex(color*256+255)),Vector3.ZERO,0)
 		for j in 4:
 			var coin:=Vector3(-0.91+j*0.131,0.86,0)
 			if slot==3:
@@ -471,8 +499,9 @@ func resident(mark:String,p:Vector3):
 				cylinder(stall,coin+Vector3.UP*(h+0.058),0.031,0,0.11,FIRE,true)
 		for j in 3:
 			box(stall,Vector3(0.8,0.891+j*0.09,0),Vector3(0.41,0.082,0.35),0x512939 if j!=1 else 0x264743).rotation.y=0.14*j
-		sign_at(front+Vector3.UP*0.23,["INN","SHRINE","SHOP","BANK"][slot],Color("fff1cd"))
-		glow_at(front+Vector3.UP*1.85,0xffdb94,0.62,3.0)
+		sign_at(stall,["INN","SHRINE","SHOP","BANK"][slot])
+		glow_at(front+Vector3.UP*1.97+side*.72,0xffd095,0.62,2.4)
+		glow_at(spot+Vector3.UP*1.9+out*.38-side*.62,0xa3d8ff,1.16,1.9)
 
 func oval_hat(person:Node3D,slot:int):
 	cylinder(person,Vector3.UP*1.31,0.38,0.36,0.08,0x503441)
@@ -531,7 +560,43 @@ func alcove(p:Vector3,x:int,y:int,depth:int):
 	glow_at(p+Vector3.UP*2.4,0x7ae4ff,1.35,4)
 	glow_at(feature-out*0.9+Vector3.UP*0.61,0x389aca,0.9,2.7)
 
+var hero_index:=0
+const HEIGHTS=[1.42,1.32,1.79,1.5,1.76,1.94,1.83,1.52,1.74,1.97,1.91,2.04,1.76,1.90,1.57,.76,1.15,1.75,1.0]
 func creature(kind:int,level:int)->Node3D:
+	var key:String=["fighter","wizard","alyssa","orinda","regis"][hero_index] if kind==7 else "beast"+str(kind)
+	if not OS.get_cmdline_user_args().has("--standins") and FileAccess.file_exists(ProjectSettings.globalize_path("res://../.private/"+key+".glb")):
+		var figure:=model(key,Vector3.ZERO)
+		if figure.has_meta("player"):
+			var player:AnimationPlayer=figure.get_meta("player")
+			if kind==7:
+				figure.set_meta("double",true)
+				for piece in figure.find_children("*","MeshInstance3D",true,false):
+					for surface in piece.mesh.get_surface_count():
+						var mat=piece.get_active_material(surface)
+						if mat is StandardMaterial3D:
+							var ghost=mat.duplicate()
+							ghost.albedo_color=Color("85a4e0")
+							ghost.emission_enabled=true
+							ghost.emission=Color("122038")
+							piece.set_surface_override_material(surface,ghost)
+			else:
+				figure.set_meta("beast",true)
+				var visual:Node3D=figure.get_child(0)
+				var piece:MeshInstance3D=visual.find_children("*","MeshInstance3D",true,false)[0]
+				var bounds:=piece.mesh.get_aabb()
+				figure.set_meta("height",HEIGHTS[kind])
+				var ratio:float=HEIGHTS[kind]/maxf(.01,bounds.size.y)
+				if kind in [14,15,16,18]:ratio=minf(ratio,2.03/bounds.size.z)
+				visual.scale*=ratio
+				visual.position.y-=bounds.position.y*ratio
+			for clip in player.get_animation_list():
+				if "Idle" in clip:
+					player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+					player.play(clip)
+					player.advance(0.0)
+					break
+			return figure
+		figure.queue_free()
 	var body:=Cast.new()
 	add_child(body)
 	body.make(kind,level)

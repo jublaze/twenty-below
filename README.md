@@ -2,11 +2,15 @@
 
 *At the town well, the water runs uphill. Twenty floors below, something has started ringing the bell.*
 
-**Windows x64 · Thy Purse or Thy Life 1.1.** Choose a Fighter or Wizard. Descend into a single original dungeon, win back twenty bells, then ring them at the shrine in Hearthcross. The campaign is playable from character creation to the ending.
+**Windows x64 · By My Beard and Battlements 1.2.** Choose a Fighter or Wizard. Descend into a single original dungeon, win back twenty bells, then ring them at the shrine in Hearthcross. The campaign is playable from character creation to the ending.
 
-Meet the residents in Hearthcross. Look for brass notices, follow white lamps and watch the square change as the bells come home. The twenty floors have unique locks, optional stories and return routes. The [rules notes](docs/rules.md) explain creature advancement, cold and solo adaptations. Find the fourteen saints in stone niches. Look down a corridor to see the warden before the camera swings into a duel. All nineteen enemy types use original jointed 3D figures in both editions. The public edition has simple pieces for heroes and springs. Both editions use original AI-generated painted portraits and matching sprites for the townsfolk. The two atlases live under `client`.
+Meet the residents in Hearthcross. Look for brass notices, follow white lamps and watch the square change as the bells come home. The twenty floors have unique locks, optional stories and return routes. The [rules notes](docs/rules.md) explain creature advancement, cold and solo adaptations. Find the fourteen saints in stone niches. Look down a corridor to see the warden before the camera swings into a duel. The Personal build uses private 3D models for the residents, adventurers, enemies and saints. The Public build retains the jointed figures, painted residents and simpler adventurer and spring pieces. The painted dialogue portraits, carved arches, stained glass and score are in both builds.
 
-Each human has six ability points, one bonus feat and a choice of trained skill. Fighters start with a short sword, Wizards with an ash staff. Press I to inspect saves, ranks, powers, Wealth, bank rate and six equipment slots.
+Every new hero starts at zero on the ability screen. Spend six points, or choose a spread and adjust it. Pick a human feat, pick a trained skill and review the result. Rust previews the combat numbers and interest rate without touching a slot. Fighters start with a short sword, Wizards with an ash staff. Press I to inspect saves, ranks, powers, Wealth, bank rate and six equipment slots.
+
+## The score
+
+Hearthcross has a town theme. Every four floors bring a new piece for the Bellworks, Cisterns, Ward, Forge and Choir. The duel cue fades out when a fight ends and the previous piece resumes. The music and effects levels are separate. The game plays the included stereo Ogg files directly. To regenerate the music and effects, run `python packaging/score.py` with NumPy, SciPy and SoundFile installed.
 
 ## Play
 
@@ -54,7 +58,7 @@ To stage and archive a portable Windows build, run the following from the reposi
 .\packaging\Archive.ps1
 ```
 
-The resulting `dist\Twenty-Below-1.1-Public-win64.zip` includes the launcher, Godot executable, scripts, Rust executable and third-party notices. Packaging uses an explicit file list. A local-art build is for private play only.
+The resulting `dist\Twenty-Below-1.2-Public-win64.zip` includes the launcher, Godot executable, scripts, Rust executable and third-party notices. Packaging uses an explicit file list. A local-art build is for private play only.
 
 ## Implementation and limits
 

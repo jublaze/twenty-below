@@ -161,17 +161,23 @@ impl Hero {
         }
     }
     pub fn valid(&self) -> bool {
+        self.valid_draft() && self.ability.iter().sum::<i32>() == 6
+    }
+    fn valid_draft(&self) -> bool {
         (0..10000).contains(&self.pennies)
             && (0..=12).contains(&self.danger)
             && self.feat < FEATS.len()
             && self.bonus_skill < 3
             && self.ability.iter().all(|x| (0..=5).contains(x))
-            && self.ability.iter().sum::<i32>() == 6
+            && self.ability.iter().sum::<i32>() <= 6
             && [self.boots, self.ring, self.shield]
                 .iter()
                 .all(|n| (0..=4).contains(n))
     }
     pub fn custom(wizard: bool, choice: &str) -> Option<Self> {
+        Self::draft(wizard, choice).filter(Self::valid)
+    }
+    pub fn draft(wizard: bool, choice: &str) -> Option<Self> {
         let v = choice
             .split(',')
             .map(str::parse::<i32>)
@@ -184,7 +190,7 @@ impl Hero {
         hero.ability.copy_from_slice(&v[..6]);
         hero.feat = v[6] as usize;
         hero.bonus_skill = v[7] as usize;
-        hero.valid().then_some(hero)
+        hero.valid_draft().then_some(hero)
     }
 }
 impl Game {
@@ -437,4 +443,24 @@ impl Game {
         self.menu = "Treasure".into();
         format!("{relic}\n{line}\n{result} {boon}")
     }
+}
+
+#[test]
+fn a_partial_build_can_only_be_previewed() {
+    for invalid in [
+        "6,0,0,0,0,0,0,0",
+        "0,0,0,0,0,0,5,0",
+        "0,0,0,0,0,0,0,3",
+        "5,1,1,1,0,0,0,0",
+        "-1,0,0,0,0,0,0,0",
+    ] {
+        assert!(Hero::draft(true, invalid).is_none());
+    }
+    let mut game = Game::new("Test".into(), true, 0, 1);
+    game.hero = Hero::draft(true, "0,0,0,0,0,1,1,0").unwrap();
+    assert_eq!(game.wealth_score(), 10);
+    assert_eq!(game.rate(), 89);
+    assert!(!game.valid());
+    assert!(Hero::custom(true, "0,0,0,0,0,1,1,0").is_none());
+    assert!(Hero::custom(true, "0,0,0,0,5,1,1,0").is_some());
 }

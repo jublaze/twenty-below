@@ -1010,6 +1010,15 @@ fn main() -> io::Result<()> {
                 })
                 .collect();
             json!({"slots":list})
+        } else if verb == "preview" {
+            let wizard = parts.next() == Some("wizard");
+            if let Some(hero) = Hero::draft(wizard, parts.next().unwrap_or("")) {
+                let mut g = Game::new(String::new(), wizard, 0, 1);
+                g.hero = hero;
+                json!({"sheet":g.sheet(),"attack":g.attack(),"defense":g.defence(),"tough":g.tough()})
+            } else {
+                json!({"error":"Invalid draft"})
+            }
         } else {
             let mut msg = None;
             if matches!(verb, "new" | "forge" | "load") {

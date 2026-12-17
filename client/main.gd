@@ -35,15 +35,51 @@ func points_left()->int:
 	return 6-abilities.reduce(func(acc,v):return acc+v,0)
 
 func origins():
-	sheet("Human   /   "+("Wizard" if role_wizard else "Fighter"),"Spend six points. Take one away before adding it elsewhere. Each score can reach +5.\n%d left    •    Choose thy bonus feat and skill below."%points_left(),false,227)
-	grid.add_theme_constant_override("v_separation",4)
-	for j in 6:
-		option("−     "+ATTRS[j]+"     +"+str(abilities[j]),"take"+str(j))
-		option("+     "+ATTRS[j],"add"+str(j))
-	option(START_FEATS[birth_feat]+"   ›","feat",true)
-	option(START_SKILLS[birth_skill]+"   ›","skill",true)
-	option("Path defaults","preset")
-	option("Keep choices" if points_left()==0 else "Spend the remaining points","done",true)
+	var build:=exchange("preview %s %s"%["wizard" if role_wizard else "fighter",",".join(abilities+[birth_feat,birth_skill])])
+	if not build.has("sheet"):return
+	var stats:Dictionary=build.sheet
+	var role:="Wizard" if role_wizard else "Fighter"
+	var line:="Attack +%d     Defense %d     Toughness +%d     Fort +%d     Reflex +%d     Will +%d"%[build.attack,build.defense,build.tough,stats.fort,stats.reflex,stats.will]
+	var money:="Wealth %d     •     %.2f%% each midnight     •     %d trained skills"%[stats.wealth,stats.rate/100.0,stats.skills.size()]
+	if overlay=="Origins":
+		sheet("II     Spend thy six points     /     %d left"%points_left(),line+"\n"+money,false,224)
+		grid.position.x+=524
+		grid.size.x-=524
+		grid.add_theme_constant_override("v_separation",4)
+		var use_for:=["Weapon damage","Aim, defense and Reflex","Toughness and Fortitude","Skills and spell aim","Will and fire damage","Wealth and interest"]
+		for j in 6:
+			var y:=233+49*j
+			label(ATTRS[j],Vector2(menu_x,y),138,19,PALE)
+			label("+%d"%abilities[j],Vector2(menu_x+140,y-2),48,21,GOLD)
+			label(use_for[j],Vector2(menu_x+194,y),307,18,PALE)
+			option("−","take"+str(j))
+			option("+","add"+str(j))
+		label("Each score can reach +5. Take a point back with −.",Vector2(menu_x,534),514,17,GOLD)
+		label("Or try the "+role+" spread and change it to thy liking.",Vector2(menu_x,574),517,17,PALE)
+		option("Reset","zero")
+		option(role+" spread","preset")
+		option("Back","backui")
+		option("Next   ›" if points_left()==0 else "%d left"%points_left(),"done",points_left()==0)
+		key_buttons[-1].disabled=points_left()!=0
+	elif overlay=="Gifts":
+		sheet("III     One human feat and one skill",line+"\n"+money,false,256)
+		label("B O N U S    F E A T",Vector2(menu_x,214),390,16,GOLD)
+		label("T R A I N I N G",Vector2(menu_x+434,214),390,16,GOLD)
+		for j in 5:
+			option(("✓   " if j==birth_feat else "")+START_FEATS[j],"gift"+str(j),j==birth_feat)
+			if j<3:option(("✓   " if j==birth_skill else "")+START_SKILLS[j],"study"+str(j),j==birth_skill)
+			elif j==3:option("Back to abilities","backui")
+			else:option("Review thy hero   ›","review",true)
+		label("Thy path grants     "+"   •   ".join(stats.role_feats),Vector2(menu_x,551),menu_width,17,GOLD)
+	else:
+		sheet("IV     "+(nickname.strip_edges() if nickname.strip_edges() else "Adventurer")+"     /     Human "+role,line+"\n"+money,false,533)
+		for j in 6:
+			label(ATTRS[j]+"   +"+str(abilities[j]),Vector2(menu_x+284*(j%3),237+46*floori(j/3.0)),278,22,GOLD)
+		label(START_FEATS[birth_feat]+"      /      "+START_SKILLS[birth_skill],Vector2(menu_x,346),menu_width,20,PALE)
+		label("   •   ".join(stats.role_feats),Vector2(menu_x,398),menu_width,18,PALE)
+		label("Clothes, twelve silver and "+("an ash staff." if role_wizard else "a short sword."),Vector2(menu_x,452),menu_width,20,GOLD)
+		option("Back to gifts","backui")
+		option("Replace save?" if saves[slot-1] else "Enter Hearthcross","begin",true)
 
 func town_portrait():
 	if state.is_empty():return
@@ -89,7 +125,7 @@ var focus := Vector3.ZERO
 var facing := Vector3.FORWARD
 var closing := false
 var echo := AudioStreamPlayer.new()
-var sounds := {}
+var ensemble:=preload("res://music.gd").new()
 var hand_skeleton: Skeleton3D
 var hand_index := -1
 var weapon: Node3D
@@ -126,19 +162,19 @@ func _ready():
 	load_prefs()
 	layout()
 	get_tree().auto_accept_quit = false
+	if DisplayServer.get_name()!="headless":get_viewport().msaa_3d=Viewport.MSAA_4X
+	add_child(ensemble)
+	ensemble.configure(not testing)
 	add_child(ambience)
+	ambience.bus="Effects"
+	peal.bus="Effects"
+	echo.bus="Effects"
 	quiet=FileAccess.file_exists("user://quiet")
 	AudioServer.set_bus_mute(0,quiet)
 	add_child(echo)
 	add_child(peal)
 	peal.stream = bell_sound()
 	peal.volume_db = -12
-	for sound in ["step","blade","fire","hit"]:
-		var fx:=AudioStreamPlayer.new()
-		add_child(fx)
-		fx.stream=effect(sound)
-		fx.volume_db=-18 if sound!="step" else -24
-		sounds[sound]=fx
 	var root := ProjectSettings.globalize_path("res://../")
 	var exe := root.path_join("engine/target/debug/below.exe")
 	if FileAccess.file_exists(root.path_join("below.exe")):
@@ -213,7 +249,7 @@ func shutdown():
 	ambience.stream=null
 	beds.clear()
 	peal.stop()
-	for sound in sounds.values():sound.stop()
+	ensemble.stop()
 	echo.stop()
 	# Let the mixer release active voices before the project is unloaded.
 	await get_tree().create_timer(0.42).timeout
@@ -275,12 +311,27 @@ func set_hero(id: int):
 	weapon=null
 	animate(hero,"01_",true)
 
+var contact:GradientTexture2D
 func shade(actor: Node3D):
-	var node := world.cylinder(actor,Vector3.UP*0.01,0.36,0.36,0.012,0x0c121b)
-	node.scale.z=1.37
-	node.material_override=world.paint(0x0c121b).duplicate()
-	node.material_override.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	node.material_override.albedo_color=Color("070b12aa")
+	if not contact:
+		contact=GradientTexture2D.new()
+		contact.width=128
+		contact.height=128
+		contact.fill=GradientTexture2D.FILL_RADIAL
+		contact.fill_from=Vector2(.5,.5)
+		contact.fill_to=Vector2(1,.5)
+		contact.gradient=Gradient.new()
+		contact.gradient.offsets=PackedFloat32Array([0,.43,1.0])
+		contact.gradient.colors=PackedColorArray([Color("06040adf"),Color("06040a99"),Color("06040a00")])
+	var disk:=PlaneMesh.new()
+	disk.size=Vector2(1.38,2.05 if actor.get_meta("height",2.0)<1.25 else 1.54)
+	var node:=world.part(actor,disk,Vector3.UP*.023,0x0c121b)
+	var mat:=StandardMaterial3D.new()
+	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture=contact
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	node.material_override=mat
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # Gentle beating partials above a filtered draft. Cache one loop per setting.
 func air(town:bool):
@@ -315,7 +366,7 @@ func air(town:bool):
 		beds[town]=loop
 	if ambience.stream!=beds[town]:
 		ambience.stream=beds[town]
-		ambience.volume_db=-21
+		ambience.volume_db=-29
 		ambience.play()
 
 func build_place(rows: Array, depth: int):
@@ -333,6 +384,8 @@ func build_place(rows: Array, depth: int):
 	enemy=null
 	sky.environment.background_color=Color("483949") if depth==0 else Color("0e1826")
 	sky.environment.ambient_light_color=Color("ffdeb4") if depth==0 else Color("a5bedf")
+	step_light.light_energy=1.03 if depth==0 else 1.54
+	sky.environment.fog_light_color=Color("67404a") if depth==0 else Color("223445")
 	step_light.light_color=Color("ffe6be") if depth==0 else Color("b4ddff")
 
 func open_roster():
@@ -341,6 +394,7 @@ func open_roster():
 		return
 	saves=answer.slots
 	state={}
+	ensemble.move_to(0,false)
 	overlay="Roster"
 	page=0
 	build_place(["#####","#~~~#","#~~~#","#####"],0)
@@ -357,34 +411,8 @@ func preview():
 	sync_ui()
 
 
-func effect(sound: String) -> AudioStreamWAV:
-	var stream:=AudioStreamWAV.new()
-	stream.mix_rate=22050
-	stream.format=AudioStreamWAV.FORMAT_16_BITS
-	var samples:=PackedByteArray()
-	samples.resize(22050)
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=315
-	var filtered:=0.0
-	for i in 11025:
-		var t:=i/22050.0
-		var noise:=rng.randf_range(-1,1)
-		filtered=lerpf(filtered,noise,0.19)
-		var v:=0.0
-		match sound:
-			"step":v=(filtered+0.4*sin(TAU*t*(92-92*t)))*exp(-22*t)
-			"blade":v=(0.18*sin(TAU*t*1543)+0.31*sin(TAU*t*989)+0.38*noise)*exp(-11*t)
-			"hit":v=(0.7*sin(TAU*t*(155-240*t))+filtered)*exp(-17*t)
-			"fire":v=(filtered+0.24*sin(TAU*t*(78+240*t)))*sin(2*PI*t)
-		samples.encode_s16(i*2,int(clampf(v,-1.0,1.0)*30000))
-	stream.data=samples
-	return stream
-
 func play_sound(sound: String):
-	if testing:return
-	var fx: AudioStreamPlayer=sounds[sound]
-	fx.pitch_scale=randf_range(0.92,1.06)
-	fx.play()
+	ensemble.play(sound)
 
 var shoulder_pieces:Dictionary={}
 func cap_piece(parent:Node3D,offset:Vector3,radii:Vector3,color:int):
@@ -465,8 +493,14 @@ func equip():
 		circlet.inner_radius=0.107
 		circlet.outer_radius=0.124
 		world.part(weapon,circlet,Vector3.UP*0.948,0xd6a552).rotation.z=PI/2
-		var crystal:=world.box(weapon,Vector3.UP*0.947,Vector3.ONE*(0.079+state.weapon*0.011),0x70ecff,true)
-		crystal.rotation=Vector3(0.72,0.2,0.78)
+		var cut:=PrismMesh.new()
+		cut.size=Vector3(.085,.112,.108)
+		for side in [1,-1]:
+			var jewel:=world.part(weapon,cut,Vector3.UP*(.947+side*.047),0x2499bf if side>0 else 0x17477a,true)
+			jewel.rotation=Vector3(0,PI/2,0 if side>0 else PI)
+		for j in 8:
+			var a:=j*PI/4.0
+			cap_piece(weapon,Vector3(0,.948+sin(a)*.119,cos(a)*.119),Vector3.ONE*.018,0xffd384)
 		return
 	var length:=0.35+float(state.weapon)*0.13
 	world.cylinder(weapon,Vector3.ZERO,0.029,0.029,0.22,0x4a2e22)
@@ -488,12 +522,14 @@ func _process(_delta: float):
 
 func fire_arc():
 	var bolt:=world.anchor(hero.position+Vector3.UP*0.86+facing*0.3)
-	for i in 9:
-		var gem:=world.box(bolt,Vector3(sin(i)*0.1,cos(i)*0.1,0),Vector3(0.13,0.13,0.13),0xff8837 if i%2==0 else 0xffcd64,true)
-		gem.rotation=Vector3(i*0.45,i,0.4)
+	for i in 11:
+		var ember:=SphereMesh.new()
+		ember.radius=.127-i*.009
+		ember.height=ember.radius*2
+		world.part(bolt,ember,Vector3.UP*sin(i*2.0)*.05-facing*i*.043,0xff9523 if i<3 else 0xec3812,true)
 	var path:=create_tween()
 	path.tween_property(bolt,"position",enemy.position+Vector3.UP*0.82,0.21)
-	path.parallel().tween_property(bolt,"rotation:y",PI*2,0.21)
+	path.parallel().tween_property(bolt,"rotation:y",0.28,0.21)
 	path.tween_property(bolt,"scale",Vector3.ZERO,0.10)
 	path.tween_callback(bolt.queue_free)
 
@@ -546,7 +582,9 @@ func control(title: String,cmd: String,parent: Control,special := false):
 		style.bg_color = Color("25343a") if mode=="normal" else Color("614a37")
 		style.border_color = GOLD if special else Color("806847")
 		style.set_border_width_all(1)
-		style.set_corner_radius_all(2)
+		style.set_corner_radius_all(10)
+		style.shadow_size=3
+		style.shadow_color=Color(0,0,0,.33)
 		style.content_margin_left = 10
 		style.content_margin_right = 10
 		b.add_theme_stylebox_override(mode,style)
@@ -558,7 +596,7 @@ func control(title: String,cmd: String,parent: Control,special := false):
 
 func option(title: String,cmd: String,special := false):
 	var n := keys.size()+1
-	control((str(n)+"    " if n<10 else "")+title,cmd,grid,special)
+	control((str(n)+"    " if n<10 and overlay!="Origins" else "")+title,cmd,grid,special)
 
 func sheet(title: String, detail: String, side := false, y := 215, columns := 2):
 	menu_x=(32 if state.is_empty() else 626) if side else 179
@@ -581,7 +619,7 @@ func sheet(title: String, detail: String, side := false, y := 215, columns := 2)
 	grid.add_theme_constant_override("v_separation",9)
 	grid.z_index=4
 	ui.add_child(grid)
-	label("Thy Purse or Thy Life     •     1.1" if overlay=="Roster" else ("A   Choose     B   Back" if input_style=="controller" else "Enter   Choose      Esc   Back"),Vector2(menu_x,628),menu_width,15,accent)
+	label("By My Beard and Battlements     •     1.2" if overlay=="Roster" else ("A   Choose     B   Back" if input_style=="controller" else "Enter   Choose      Esc   Back"),Vector2(menu_x,628),menu_width,15,accent)
 
 func sync_ui():
 	set_view()
@@ -592,10 +630,10 @@ func sync_ui():
 	key_buttons.clear()
 	selection=0
 	edit=null
-	if (not state.is_empty() and state.menu!="" and state.menu!="Lamp" or overlay in ["Pip","Gossip","Rumor","Crier","Origins","Sheet","Skills","Kit"]):
+	if (not state.is_empty() and state.menu!="" and state.menu!="Lamp" or overlay in ["Pip","Gossip","Rumor","Crier","Origins","Gifts","Review","Sheet","Skills","Kit"]):
 		panel(Vector2.ZERO,Vector2(1280,720),Color("07121cd9"))
 	story=label("",Vector2(40,565),1200,21,PALE,HORIZONTAL_ALIGNMENT_CENTER)
-	if overlay=="Origins":
+	if overlay in ["Origins","Gifts","Review"]:
 		origins()
 	elif overlay=="Skills":
 		skill_page()
@@ -630,7 +668,7 @@ func sync_ui():
 		option("Create a replacement","create")
 		option("Back","roster")
 	elif overlay=="Create":
-		sheet("Choose thy path","Human   •   Clothes, twelve silver and "+("an ash staff." if role_wizard else "a short sword.")+"\n"+START_FEATS[birth_feat],true,318)
+		sheet("I     Choose thy path","Human   •   Clothes, twelve silver and "+("an ash staff." if role_wizard else "a short sword.")+"\nNext, spend thy ability points.",true,318)
 		edit=LineEdit.new()
 		edit.max_length=16
 		edit.placeholder_text="Adventurer name"
@@ -646,19 +684,26 @@ func sync_ui():
 		option("Wizard","wizard",role_wizard)
 		option("Previous look","prevlook")
 		option("Next look","nextlook")
-		option("Abilities & feat","origins",true)
 		option("Back","roster")
-		option("Replace save?" if saves[slot-1] else "Enter town","begin",true)
-		option(START_SKILLS[birth_skill].get_slice("  ",0)+"  ›","skill")
+		option("Assign abilities   ›","origins",true)
 		label("Wizard   /   Fire Shaping and Lantern Light" if role_wizard else "Fighter   /   Drive and Brace",Vector2(menu_x,548),menu_width,19,GOLD)
 	elif overlay=="Confirm":
 		sheet("Replace this adventurer?",saves[slot-1]+"\nThe old journey will be lost.",true,263)
 		option("Keep save","roster")
 		option("Replace permanently","start")
+	elif overlay=="Mixer":
+		sheet("The minstrels’ gallery","Music    %d%%      /      Effects    %d%%\n\n%s"%[ensemble.music_volume,ensemble.effects_volume,"The hall is muted." if quiet else "Test thy mix with a handful of silver."],false,302)
+		option("Music  −","less_music")
+		option("Music  +","more_music")
+		option("Effects  −","less_fx")
+		option("Effects  +","more_fx")
+		option("Unmute all" if quiet else "Mute all","audio")
+		option("Test coins","hear")
+		option("Back","backui")
 	elif overlay=="Help":
 		sheet("Ye Olde Field Guide","Move   W A S D, arrows or 8 4 2 6.    Use   E, Enter, 5.    Map   Tab.\nClick the sides to turn, high to step, low to back up. Click a place to use it.\n\nFight   1–5.    Flee   3 or 7.    Hero   I.    Bandage   H.    Motion   M.\nD-pad to move. A picks. B goes back. X maps. Y shows thy hero.\n\nF uses thy talent. Look with L. Wait with V. Read thy notes with J.\nFell the warden, take the bell and return to the shrine.\nThy deeds are saved as thou goest.",false,467)
 		option("Use smooth motion" if quick else "Use instant motion","motion")
-		option("Turn sound on" if quiet else "Turn sound off","audio")
+		option("Music & sound","mixer")
 		option("Standard print" if large else "Larger print","scale")
 		option("Hide sound cues" if subtitles else "Show sound cues","captions")
 		option("Extra key bindings","keys")
@@ -795,12 +840,16 @@ const CUSTOM={"forward":"Forward","back":"Back up","left":"Turn left","right":"T
 func load_prefs():
 	if testing or capturing:return
 	prefs.load("user://settings.cfg")
+	ensemble.music_volume=clampi(prefs.get_value("sound","score",65),0,100)
+	ensemble.effects_volume=clampi(prefs.get_value("sound","fx",85),0,100)
 	bindings=prefs.get_value("controls","keys",{})
 	large=prefs.get_value("display","large",false)
 	subtitles=prefs.get_value("display","subtitles",true)
 
 func write_prefs():
 	if testing or capturing:return
+	prefs.set_value("sound","score",ensemble.music_volume)
+	prefs.set_value("sound","fx",ensemble.effects_volume)
 	prefs.set_value("controls","keys",bindings)
 	prefs.set_value("display","large",large)
 	prefs.set_value("display","subtitles",subtitles)
@@ -901,7 +950,7 @@ func duel_hud():
 	tag_label("Fatigue %d     •     Courage %d     •     Heat %d"%[state.fatigue,state.conviction,state.heat],Vector2(25,98),370,16,LIGHT)
 	var quip:String=state.msg
 	if state.msg.begins_with("The warden") or state.msg.begins_with("Boots on") or state.msg.begins_with("An outcast"):
-		quip=["He hath a spear and a fine opinion of himself.","Thy purse has caught his eye.","That axe hath seen better necks.","His beard is older than thy town.","She knows a song that makes teeth itch.","He grows back. How rude.","He hath mistaken thee for lunch.","Thou lookest oddly familiar.","He sniffs. Thou smellest alive.","Mind the horns. Both of them.","His left boot is a former inn.","Thou art roughly the size of his breakfast.","He begs thee to stay for a bite.","The fire here eats warmth.","Ye olde dragon. Ye tiny hero.","It smelleth thy lunch.","That howl needs no reply.","All bones. No manners.","Eight feet. Not a single boot."][int(state.foe.kind)]
+		quip=["He hath sharp claws and a fine opinion of himself.","Thy purse has caught his eye.","His knuckles have met many a nose.","His beard is older than thy town.","She knows a song that makes teeth itch.","He grows back. How rude.","He hath mistaken thee for lunch.","Thou lookest oddly familiar.","He sniffs. Thou smellest alive.","Mind the horns. Both of them.","His left boot is a former inn.","Thou art roughly the size of his breakfast.","She begs thee to stay for a bite.","The fire here eats warmth.","Ye olde dragon. Ye tiny hero.","It smelleth thy lunch.","That howl needs no reply.","All bones. No manners.","Eight feet. Not a single boot."][int(state.foe.kind)]
 		if state.foe.level==20:quip="The little king bows. At last, a guest."
 	if state.msg.begins_with("You ") and state.msg.contains("/"):
 		quip=state.msg.get_slice("/",0).strip_edges()
@@ -1265,14 +1314,22 @@ func announcement(old:Dictionary,cmd:String)->String:
 	return state.msg
 
 func animate(actor: Node3D, pattern: String, loop := false):
+	if actor.has_meta("double"):
+		pattern={"Idle":"01_","Hit":"26_","Attack":"126","Defeat":"27_"}.get(pattern,pattern)
 	if not actor.has_meta("player"):
 		return
 	var player: AnimationPlayer = actor.get_meta("player")
+	if pattern in ["149","125","122","126"]:
+		var found:=false
+		for id in player.get_animation_list():
+			if id.begins_with(pattern):found=true
+		if not found:
+			pattern=["125","149","138","145","160"][active_model]
 	for clip in player.get_animation_list():
 		if clip.begins_with(pattern):
 			if loop:
 				player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-			player.play(clip,0.08)
+			player.play(clip,0.08,clampf(player.get_animation(clip).length/.52,1.0,3.5) if pattern=="Attack" else 1.0)
 			return
 
 func frame_duel(t: float):
@@ -1307,8 +1364,28 @@ func walk(snap: bool):
 	hero.hide()
 	if is_instance_valid(enemy):enemy.hide()
 
+func impact(where:Vector3,fire:bool):
+	var spark:=world.anchor(where)
+	var light:=OmniLight3D.new()
+	light.light_color=Color("ff9d42") if fire else Color("ffe2b6")
+	light.light_energy=2.3
+	light.omni_range=1.8
+	spark.add_child(light)
+	var burst:=create_tween().set_parallel(true)
+	burst.tween_property(light,"light_energy",0,.18)
+	for j in 13:
+		var t:=j*TAU/13
+		var v:Vector3=facing*cos(t)+Vector3.UP*sin(t)+.28*facing.cross(Vector3.UP)*sin(j*5.7)
+		var fleck:=world.cylinder(spark,Vector3.ZERO,.009,.001,.146,0xff8722 if fire else 0xffce68,true)
+		fleck.quaternion=Quaternion(Vector3.UP,v.normalized())
+		burst.tween_property(fleck,"position",v*(.27+j%4*.087)-Vector3.UP*.12,.23).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		burst.tween_property(fleck,"scale",Vector3.ZERO,.2).set_delay(.045)
+	burst.chain().tween_callback(spark.queue_free)
+
 func strike(power: bool):
 	if quick or testing:
+		play_sound("fire" if power and state.wizard else "blade")
+		if state.msg.contains("Foe hits"):play_sound("hit")
 		return
 	var cast: bool = power and state.wizard
 	var hit:bool=not state.msg.begins_with("You ") or not state.msg.get_slice("/",0).contains("miss")
@@ -1317,17 +1394,25 @@ func strike(power: bool):
 		fire_arc()
 	weapon.visible=not cast
 	animate(hero,"149" if cast else ("125" if power else ("122" if state.wizard else "126")))
+	if not cast:
+		var cut:=create_tween()
+		var angle:=weapon.rotation.x
+		cut.tween_property(weapon,"rotation:x",-.34,.07)
+		cut.tween_property(weapon,"rotation:x",1.57,.14)
+		cut.tween_property(weapon,"rotation:x",angle,.29)
 	var origin := hero.position
 	var tween := create_tween()
-	tween.tween_property(hero,"position",origin+facing*(0.13 if cast else 0.46),0.20)
+	tween.tween_property(hero,"position",origin+facing*(0.13 if cast else 0.84),0.20)
 	tween.tween_property(hero,"position",origin,0.31)
 	await get_tree().create_timer(0.21).timeout
 	if not cast:play_sound("blade")
-	if hit and not enemy.has_meta("player"):
+	if hit and (not enemy.has_meta("player") or enemy.has_meta("beast")):
 		var reaction:=create_tween()
 		reaction.tween_property(enemy,"rotation:x",-0.33,0.1)
 		reaction.tween_property(enemy,"rotation:x",-1.35 if state.phase=="Walk" else 0.0,0.23)
-	if hit:animate(enemy,"Defeat" if state.phase=="Walk" else "Hit")
+	if hit:
+		animate(enemy,"Defeat" if state.phase=="Walk" else "Hit")
+		impact(enemy.position-facing*.18+Vector3.UP*float(enemy.get_meta("height",1.6))*.54,cast)
 	step_light.light_color = Color("ff8837") if cast else Color("ffe6be")
 	step_light.light_energy = 5.0
 	create_tween().tween_property(step_light,"light_energy",1.7,0.29)
@@ -1337,16 +1422,16 @@ func strike(power: bool):
 	animate(hero,"01_",true)
 	if state.phase=="Duel" and not state.msg.contains("Stunned"):
 		animate(enemy,"Attack")
-		enemy.thrust()
+		if enemy.has_method("thrust"):enemy.thrust()
 		var response:=create_tween()
 		var base:=enemy.position
-		response.tween_property(enemy,"position",base-facing*0.55,0.12)
-		response.tween_property(enemy,"position",base,0.18)
-		await get_tree().create_timer(0.12).timeout
+		response.tween_property(enemy,"position",base-facing*(.75 if enemy.get_meta("height",1.65)<1.3 else 1.04),0.22)
+		response.tween_property(enemy,"position",base,0.29)
+		await get_tree().create_timer(0.22).timeout
 		if state.msg.contains("Foe hits"):
 			animate(hero,"26_",false)
 			play_sound("hit")
-		await get_tree().create_timer(0.21).timeout
+		await get_tree().create_timer(0.31).timeout
 		animate(enemy,"Idle",true)
 		animate(hero,"01_",true)
 
@@ -1357,6 +1442,20 @@ func command(cmd: String):
 		sync_ui()
 		return
 	rebinding=""
+	if cmd in ["mixer","less_music","more_music","less_fx","more_fx","hear"]:
+		overlay="Mixer"
+		var choice_id:=keys.find(cmd)
+		var amount:=10 if cmd.begins_with("more") else -10
+		if cmd.ends_with("music"):ensemble.music_volume=clampi(ensemble.music_volume+amount,0,100)
+		if cmd.ends_with("fx"):ensemble.effects_volume=clampi(ensemble.effects_volume+amount,0,100)
+		ensemble.mix()
+		if cmd.ends_with("fx") or cmd=="hear":play_sound("coin")
+		write_prefs()
+		sync_ui()
+		if cmd!="mixer" and choice_id>=0:
+			selection=choice_id
+			highlight()
+		return
 	if cmd in ["scale","captions","reset_keys"]:
 		if cmd=="scale":large=not large
 		elif cmd=="captions":subtitles=not subtitles
@@ -1397,24 +1496,24 @@ func command(cmd: String):
 		overlay="Crier"
 		sync_ui()
 		return
-	if cmd in ["origins","done","skill","feat","preset"] or cmd.begins_with("take") or cmd.begins_with("add"):
+	if cmd in ["origins","done","zero","preset","review"] or cmd.begins_with("take") or cmd.begins_with("add") or cmd.begins_with("gift") or cmd.begins_with("study"):
 		var prev_selection:=keys.find(cmd)
-		overlay="Origins"
-		if cmd=="feat":birth_feat=(birth_feat+1)%5
-		if cmd=="skill":birth_skill=(birth_skill+1)%3
-		if cmd=="preset":
-			preset()
-			birth_skill=0
-			birth_feat=0
+		var prior:=overlay
+		if cmd=="origins":overlay="Origins"
+		if cmd=="review":overlay="Review"
+		if cmd.begins_with("gift"):birth_feat=int(cmd.right(1))
+		if cmd.begins_with("study"):birth_skill=int(cmd.right(1))
+		if cmd=="zero":abilities.fill(0)
+		if cmd=="preset":preset()
 		if cmd.begins_with("take"):
 			var j:=int(cmd.right(1))
 			abilities[j]=maxi(0,abilities[j]-1)
 		if cmd.begins_with("add") and points_left()>0:
 			var j:=int(cmd.right(1))
 			abilities[j]=mini(5,abilities[j]+1)
-		if cmd=="done" and points_left()==0:overlay="Create"
+		if cmd=="done" and points_left()==0:overlay="Gifts"
 		sync_ui()
-		if cmd!="origins" and overlay=="Origins" and prev_selection>=0:
+		if overlay==prior and prev_selection>=0:
 			selection=prev_selection
 			highlight()
 		return
@@ -1425,7 +1524,7 @@ func command(cmd: String):
 	if cmd.begins_with("slot"):
 		birth_feat=0
 		birth_skill=0
-		preset()
+		abilities.fill(0)
 		slot=int(cmd.right(1))+1
 		overlay="Replace" if saves[slot-1] else "Create"
 		sync_ui()
@@ -1441,7 +1540,6 @@ func command(cmd: String):
 			overlay="Create"
 			if cmd in ["fighter","wizard"] and role_wizard!=(cmd=="wizard"):
 				role_wizard=cmd=="wizard"
-				preset()
 			if cmd in ["nextlook","prevlook"]:choice=posmod(choice+(1 if cmd=="nextlook" else -1),PEOPLE.size())
 			preview()
 			return
@@ -1481,11 +1579,12 @@ func command(cmd: String):
 			if overlay=="Roster":
 				shutdown()
 				return
-			if overlay=="Origins":
-				if points_left()!=0:preset()
-				overlay="Create"
+			if overlay=="Origins":overlay="Create"
+			elif overlay=="Gifts":overlay="Origins"
+			elif overlay=="Review":overlay="Gifts"
+			elif overlay=="Confirm":overlay="Review"
 			elif overlay in ["Skills","Kit"]:overlay="Sheet"
-			elif overlay=="Keys":overlay="Help"
+			elif overlay in ["Keys","Mixer"]:overlay="Help"
 			elif state.is_empty():overlay="Roster"
 			elif overlay=="Log":overlay="Sheet"
 			elif overlay=="Help":overlay="Pause"
@@ -1501,6 +1600,14 @@ func command(cmd: String):
 		open_roster()
 		return
 	state=next_state
+	ensemble.move_to(int(state.depth),state.foe!=null)
+	if state.menu=="Treasure" or (old.get("menu") in ["Shop","Bank"] and old.get("silver")!=state.silver):play_sound("coin")
+	elif state.tile=="F" and cmd=="use" and state.floor.drank and not old.floor.drank:play_sound("water")
+	elif old.get("depth",state.depth)!=state.depth or cmd=="use" and state.tile=="L":play_sound("chain")
+	elif state.journey.lost and not old.get("journey",{}).get("lost",true):play_sound("fold")
+	elif state.level>old.get("level",state.level) or state.menu=="Dawn":play_sound("vow")
+	elif cmd=="guard":play_sound("guard")
+	elif cmd=="fire":play_sound("fire")
 	bulletin=announcement(old,cmd)
 	overlay=""
 	if cmd in ["mercy","money"] and world.lost_boy:world.lost_boy.hide()
@@ -1594,9 +1701,24 @@ func exercise():
 		await command(cmd)
 	await shot("create")
 	await command("origins")
-	await command("feat")
 	await shot("origins")
+	await command("add5")
 	await command("done")
+	if overlay!="Origins" or not state.is_empty() or abilities[5]!=1:
+		fail("An incomplete hero escaped creation")
+		return
+	await command("take5")
+	for a in [1,2,3,3,4,4]:await command("add"+str(a))
+	await command("done")
+	await command("gift1")
+	await shot("gifts")
+	await command("review")
+	await shot("review")
+	await command("backui")
+	if overlay!="Gifts" or birth_feat!=1 or points_left()!=0:
+		fail("Lost hero choices")
+		return
+	await command("review")
 	await command("begin")
 	if state.sheet.wealth!=9 or state.tile!="I" or not state.wizard or state.get("save_failed",false):
 		fail("Creation failed")
@@ -1666,6 +1788,24 @@ func exercise():
 		fail("Duel transition failed")
 		return
 	await shot("duel")
+	if ensemble.cue!="duel":
+		fail("Missing combat score")
+		return
+	if capturing and args.has("--lineup"):
+		enemy.hide()
+		for idx in 19:
+			var rival:=world.creature(idx,idx+1)
+			shade(rival)
+			rival.position=enemy.position
+			rival.look_at(focus,Vector3.UP,true)
+			if not rival.has_meta("player"):push_error("Missing rig %d"%idx)
+			await get_tree().create_timer(.14).timeout
+			await shot("cast"+str(idx))
+			animate(rival,"Attack")
+			await get_tree().create_timer(.24).timeout
+			await shot("swing"+str(idx))
+			rival.queue_free()
+		enemy.show()
 	var key:=InputEventKey.new()
 	key.pressed=true
 	key.keycode=KEY_KP_4
@@ -1678,7 +1818,7 @@ func exercise():
 		fail("Combat reload failed")
 		return
 	await inject(KEY_KP_7)
-	if state.y!=2 or state.x!=4 or state.heading!=2 or phase_angle!=0:
+	if state.y!=2 or state.x!=4 or state.heading!=2 or phase_angle!=0 or ensemble.cue!="bellworks":
 		fail("Retreat failed")
 		return
 	await command("map")
@@ -1713,6 +1853,20 @@ func exercise():
 		return
 	await command("pause")
 	await command("help")
+	if not "mixer" in keys:
+		fail("Sound panel missing")
+		return
+	await command("mixer")
+	await command("less_music")
+	await command("more_fx")
+	await command("hear")
+	await shot("mixer")
+	if ensemble.music_volume!=55 or ensemble.effects_volume!=95 or ensemble.cue!="hearth":
+		fail("Wrong mix in Hearthcross")
+		return
+	await command("more_music")
+	await command("less_fx")
+	await command("backui")
 	await command("scale")
 	await shot("guide")
 	await command("keys")
@@ -1866,6 +2020,10 @@ func campaign():
 	for role_id in 2:
 		await command("slot"+str(role_id))
 		await command("wizard" if role_id else "fighter")
+		await command("origins")
+		await command("preset")
+		await command("done")
+		await command("review")
 		await command("begin")
 		for d in range(1,21):
 			for attempt in 30:

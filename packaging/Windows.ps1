@@ -4,7 +4,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 if (!$Godot) { $Godot = if (Test-Path .tools/godot.exe) { '.tools/godot.exe' } else { (Get-Command godot).Source } }
 $Godot = (Resolve-Path -LiteralPath $Godot).Path
 $flavor = if ($LocalArt) {'Personal'} else {'Public'}
-$folder = Join-Path (Get-Location) "dist/Twenty-Below-1.1-$flavor"
+$folder = Join-Path (Get-Location) "dist/Twenty-Below-1.2-$flavor"
 $stage = Join-Path $folder 'game'
 $client = Join-Path $stage 'client'
 $notices = Join-Path $folder 'licenses'
@@ -16,13 +16,15 @@ if ($LASTEXITCODE) { throw 'Windows launcher build failed' }
 Copy-Item -LiteralPath 'engine/target/release/below.exe' -Destination $stage
 Copy-Item -LiteralPath $Godot -Destination "$stage/godot.exe"
 Copy-Item -LiteralPath 'packaging/Read me.txt' -Destination $folder
-foreach ($file in 'main.gd','main.tscn','world.gd','cast.gd','engraving.gd','project.godot','people.png','townsfolk.png') {
+foreach ($file in 'main.gd','main.tscn','world.gd','music.gd','stonework.gd','cast.gd','engraving.gd','project.godot','people.png','townsfolk.png') {
     Copy-Item -LiteralPath "client/$file" -Destination $client
 }
+New-Item -ItemType Directory -Path "$client/sound" -Force | Out-Null
+foreach ($cue in ('bellworks','blade','chain','choir','cistern','coins','duel','ember','feet','fold','forge','hearth','impact','parry','vow','ward','water')) { Copy-Item -LiteralPath "client/sound/$cue.ogg" -Destination "$client/sound" }
 if ($LocalArt) {
     $art = Join-Path $stage '.private'
     New-Item -ItemType Directory -Path $art -Force | Out-Null
-    $names = @('fighter','wizard','alyssa','orinda','regis') + (0..13 | ForEach-Object { "saint$_" })
+    $names = @('fighter','wizard','alyssa','orinda','regis','pip') + (0..5 | ForEach-Object { "local$_" }) + (0..18 | Where-Object { $_ -ne 7 } | ForEach-Object { "beast$_" }) + (0..13 | ForEach-Object { "saint$_" })
     foreach ($name in $names) { Copy-Item -LiteralPath ".private/$name.glb" -Destination $art }
     Copy-Item -LiteralPath '.private/calendar.txt' -Destination $art
     'Private art edition for local play. Keep this folder and archive private.' | Set-Content -LiteralPath "$folder/Personal edition.txt"
