@@ -2,24 +2,27 @@
 
 *At the town well, the water runs uphill. Twenty floors below, something has started ringing the bell.*
 
-**Windows x64 · Expedition build 0.2.** Choose a Fighter or Wizard. Descend into a single original dungeon, win back twenty bells, then ring them at the shrine in Hearthcross. The campaign is playable from character creation to the ending.
+**Windows x64 · Ye Olde Betterment 0.3.** Choose a Fighter or Wizard. Descend into a single original dungeon, win back twenty bells, then ring them at the shrine in Hearthcross. The campaign is playable from character creation to the ending.
+
+Meet six people in Hearthcross. Ask for news as the bells come home. Find the fourteen saints in stone niches. Look down a corridor to see the warden before the camera swings into a duel. All fifteen enemy types use original jointed 3D figures in both editions. The public edition has simple pieces for the heroes, townsfolk and springs.
 
 ## Play
 
-Extract the entire Windows archive and open **Twenty Below.exe**. No build tools or internet connection are needed for a packaged game. The [player guide](packaging/Read%20me.txt) covers controls and save locations. The public project uses geometric character models. Private working assets stay outside Git.
+Extract the entire Windows archive and open **Twenty Below.exe**. No build tools or internet connection are needed for a packaged game. The [player guide](packaging/Read%20me.txt) covers controls and save locations. Private working assets stay outside Git.
 
 Start in the inn. Walk one step east to the shrine, turn right and take two steps south to the well. Press **E** and select floor one. From there, try three steps east, one right turn and two more steps. Watch the combat camera swing out. Retreat is always an option.
 
 | Keys | Action |
 | --- | --- |
-| W / S or up / down | One step forward or back |
-| A / D or left / right | Turn 90 degrees |
-| E / Enter | Use the current square or confirm |
+| W / S, up / down, 8 / 2 | One step forward or back |
+| A / D, left / right, 4 / 6 | Turn 90 degrees |
+| E / Enter / Space / 5 | Use the current square (numbers choose menu items) |
 | Tab / I / H | Map, character and rolls, bandage |
-| 1–5 in combat | Strike, special, retreat, guard, rally |
-| M / Esc | Change camera motion, pause or back |
+| 1–5 in combat | Strike, special, retreat, guard, rally. 7 also retreats |
+| 3 / 9 at a lift | Deepest unlocked stop / town |
+| M / Esc or 0 | Change camera motion, pause or back |
 
-Click an action or use the D-pad and A. B goes back, X opens the map, Y opens the journal and Start pauses. Set your name with the keyboard. There are three local autosave slots. Run one instance at a time.
+Use the number row or keypad with Num Lock on. Click either side to turn, high to step, low to back up, or the middle to interact. Right-click goes back. On a controller use the D-pad and A. B goes back, X opens the map, Y opens the journal and Start pauses. Set your name with the keyboard. There are three local autosave slots. Run one instance at a time.
 
 ## Getting home
 
@@ -39,7 +42,7 @@ cargo test --locked --offline --manifest-path engine/Cargo.toml
 .\Play.cmd -- --capture --standins
 ```
 
-The smoke run checks the roster, town, combat reload, retreat, map, fountain and recall. The campaign run walks both paths to the ending using ordinary commands. The capture run plays smooth camera movements and writes local screenshots. Tests use separate save directories.
+The smoke run sends synthetic keyboard, controller and mouse events through the Godot viewport. It checks the roster, town, combat reload, retreat, map, fountain and recall. The campaign run walks both paths to the ending using ordinary commands. The capture run plays smooth camera movements and writes local screenshots. Tests use separate save directories.
 
 To stage and archive a portable Windows build, run the following from the repository root in PowerShell 7.
 
@@ -48,7 +51,7 @@ To stage and archive a portable Windows build, run the following from the reposi
 .\packaging\Archive.ps1
 ```
 
-The resulting `dist\Twenty-Below-Public-win64.zip` includes the launcher, Godot executable, scripts, Rust executable and third-party notices. Packaging uses an explicit file list. A local-art build is for private play only.
+The resulting `dist\Twenty-Below-0.3-Public-win64.zip` includes the launcher, Godot executable, scripts, Rust executable and third-party notices. Packaging uses an explicit file list. A local-art build is for private play only.
 
 ## Implementation and limits
 

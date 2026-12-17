@@ -766,6 +766,9 @@ impl Game {
         let o = obj.as_object_mut().unwrap();
         o.remove("floors");
         let d = self.depth;
+        if d > 0 {
+            o.insert("warden_kind".into(), json!(Foe::new(d as i32, true).kind));
+        }
         for (k,v) in json!({"map":self.map(),"floor":self.floors[d],"title":TITLES[d],"tile":self.tile(),"x":self.pos[0],"y":self.pos[1],"phase":if self.foe.is_some(){"Duel"}else{"Walk"},"condition":self.health.label(),"attack":self.attack(),"defense":self.defence(),"tough":self.tough(),"power":self.power_cost(),"chill":self.chill(),"msg":msg}).as_object().unwrap(){o.insert(k.clone(),v.clone());}
         obj
     }

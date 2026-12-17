@@ -83,6 +83,10 @@ func glow_at(p: Vector3, rgb: int, power: float, radius: float):
 
 func _process(_dt: float):
 	var t := Time.get_ticks_msec() * 0.001
+	for i in frost_lights.size():
+		frost_lights[i].position.y=0.45+0.28*absf(sin(t*1.9+i*0.7))
+	if is_instance_valid(square_guest):
+		square_guest.rotation.y=0.78+sin(t*0.5)*0.26
 	for l in lights:
 		l.light_energy = float(l.get_meta("power")) * (1.0 + 0.035 * sin(6.0*t+l.position.x) + 0.025 * sin(13*t))
 
@@ -151,10 +155,30 @@ func sign_at(p: Vector3, word: String, color: Color):
 	signpost.modulate = color
 	add_child(signpost)
 
-func make(rows: Array, depth: int):
+func standard(p:Vector3,yaw:float,zone:int):
+	var axis:=Basis(Vector3.UP,yaw)
+	var cloth:int=[0x7f2834,0x7f2834,0x14494c,0x5b3067,0x672626,0x214683][zone]
+	var top:=p+axis*Vector3(0,3.08,0.23)
+	solid(top,Vector3(1.22,0.069,0.09),GOLD,yaw)
+	for edge in [-0.54,0.54]:
+		solid(top+axis*Vector3(edge,0,0),Vector3(0.13,0.13,0.12),GOLD,yaw,PI/4)
+	for i in range(-4,5):
+		var h:=1.93-absf(i)*0.105
+		var hem:=top+axis*Vector3(i*0.097,-h,sin(i*1.4)*0.022)
+		solid(hem+Vector3.UP*(h/2),Vector3(0.098,h,0.041),GOLD if abs(i)==4 else cloth,yaw)
+		solid(hem,Vector3(0.1,0.048,0.043),GOLD,yaw)
+	var badge:=top+axis*Vector3(0,-0.78,0.062)
+	solid(badge,Vector3(0.43,0.43,0.032),GOLD,yaw,PI/4)
+	solid(badge+axis*Vector3(0,0,0.026),Vector3(0.32,0.32,0.034),cloth,yaw,PI/4)
+	for i in zone:
+		solid(badge+axis*Vector3(0.071*(i-0.5*(zone-1)),0,0.055),Vector3(0.034,0.24-absf(i-0.5*(zone-1))*0.057,0.025),GOLD,yaw)
+	for y in [0.32,-0.32]:
+		solid(badge+Vector3.UP*y,Vector3(0.12,0.12,0.03),GOLD,yaw,PI/4)
+
+func make(rows: Array, depth: int, kind:int):
 	rng.seed = 412+depth
 	var zone := int(ceil(depth/4.0))
-	var palette := [0x805540,0x39465a,0x24515a,0x574870,0x61423e,0x566880]
+	var palette := [0x593d36,0x39465a,0x24515a,0x574870,0x61423e,0x566880]
 	for i in 6:
 		var tint := Color.hex((palette[zone]<<8)|255).lightened(i*0.033)
 		STONE[i] = tint.to_rgba32()>>8
@@ -176,11 +200,13 @@ func make(rows: Array, depth: int):
 				var edge := p+Vector3(d.x,0,d.y)*2.5
 				if row_data[y+d.y][x+d.x]=="#":
 					wall(edge,-PI/2*i)
+					if mark in ["K","B","~"] or (depth>0 and mark=="." and (x*3+y*7+i+depth)%7==0):
+						standard(edge,-PI/2*i,zone)
 					if depth==0:
 						var axis := Basis(Vector3.UP,-PI/2*i)
 						for side in [-1.0,1.0]:
 							var pane: Vector3 = edge+axis*Vector3(side*1.28,1.82,0.2)
-							box(self,pane,Vector3(0.74,1.2,0.05),0xffb756,true).rotation.y=-PI/2*i
+							box(self,pane,Vector3(0.74,1.2,0.05),0x96602f,true).rotation.y=-PI/2*i
 							solid(pane+axis*Vector3(0,0,0.06),Vector3(0.08,1.3,0.08),0x3b201b,-PI/2*i)
 							solid(pane+axis*Vector3(0,0,0.08),Vector3(0.85,0.085,0.08),0x3b201b,-PI/2*i)
 						for j in 6:
@@ -198,25 +224,13 @@ func make(rows: Array, depth: int):
 								cylinder(self,point,0.012,0.16,h,0x88c9d7)
 				elif i<2:
 					arch(edge,-PI/2*i)
-			if depth==0 or mark in ["J","S","K","B","L","F","V"]:
+			if depth>0 and mark in ["J","S","B","L","V"]:
 				lamp(p+Vector3(-1.87,0,-1.82))
 			if depth==0:
-				var word: String = {"I":"THE LANTERN INN","H":"SHRINE","A":"BANK","S":"THE WELL","P":"SHOP"}.get(mark,"")
-				if word:
-					sign_at(p+Vector3(0.67,0.28,0.7),word,Color("ffe2a6"))
-					cylinder(self,p+Vector3(1.35,0.5,1.4),0.52,0.47,1,0x655242)
-					cylinder(self,p+Vector3(1.35,1.08,1.4),0.61,0.58,0.16,GOLD)
+				if kind>=0:resident(mark,p)
 				continue
 			if mark=="F":
-				var saint := model("saint"+str((depth-1)%14),p+Vector3(1.68,0.62,0))
-				saint.rotation.y = -PI/2
-				var bounds := AABB()
-				for node in saint.find_children("*","MeshInstance3D",true,false):
-					var bb: AABB = saint.global_transform.affine_inverse()*node.global_transform*node.get_aabb()
-					bounds = bounds.merge(bb) if bounds.has_volume() else bb
-				saint.scale = Vector3.ONE*1.65/maxf(0.1,bounds.size.y)
-				cylinder(self,p+Vector3(1.68,0.31,0),0.75,0.7,0.62,0x56697a)
-				glow_at(p+Vector3.UP*1.9,ICE,1.4,4)
+				alcove(p,x,y,depth)
 			if mark=="U":
 				var pos := p+Vector3(-1.65,0,1.52)
 				cylinder(self,pos+Vector3.UP*0.5,0.35,0.21,1,0x604536)
@@ -236,11 +250,13 @@ func make(rows: Array, depth: int):
 				gem.rotation=Vector3(0.6,0.2,0.7)
 			if mark=="K":
 				warden=anchor(p)
-				var seal := TorusMesh.new()
-				seal.inner_radius=0.42
-				seal.outer_radius=0.47
-				part(warden,seal,Vector3.UP*1.42,0xe35043,true).rotation.x=PI/2
-				box(warden,Vector3.UP*1.42,Vector3(0.21,0.9,0.21),0xf44b3b,true)
+				watcher=creature(kind,depth)
+				watcher.reparent(warden,false)
+				for j in 2:
+					var seal := TorusMesh.new()
+					seal.inner_radius=0.71+j*0.18
+					seal.outer_radius=seal.inner_radius+0.026
+					part(warden,seal,Vector3.UP*0.013,0xbd4a28,true)
 				lamp(p+Vector3(-1.85,0,1.83))
 				glow_at(p+Vector3(1.8,2,0),0x96cfff,3.2,4.3)
 			if mark in ["S","L"]:
@@ -249,9 +265,9 @@ func make(rows: Array, depth: int):
 				for j in 5:
 					solid(p+Vector3(-0.62-j*0.37,0.11*j,0),Vector3(0.4,0.25,2.55),0x667584)
 			if mark=="J":
-				cylinder(self,p+Vector3(0,2.8,1.86),0.05,0.05,2.75,GOLD)
-				cylinder(self,p+Vector3(0,1.35,1.86),0.15,0.075,0.28,FIRE,true)
-				glow_at(p+Vector3(0,2.4,1.42),0xffca89,1.3,4)
+				cylinder(self,p+Vector3(-1.29,2.8,1.86),0.05,0.05,2.75,GOLD)
+				cylinder(self,p+Vector3(-1.29,1.35,1.86),0.15,0.075,0.28,FIRE,true)
+				glow_at(p+Vector3(-1.29,2.4,1.42),0xffca89,1.3,4)
 			if mark=="G":
 				gate = anchor(p+Vector3(0,0,-2.5))
 				for j in range(-5,6):
@@ -314,38 +330,137 @@ func model(key: String, p: Vector3) -> Node3D:
 			cylinder(root,Vector3(side*0.22,1.43,0),0.11,0,0.4,tint)
 	return root
 
-func creature(kind: int, level: int) -> Node3D:
-	if kind==14:
-		var drake := model("enemy",Vector3.ZERO)
-		drake.scale=Vector3.ONE*(1.65 if drake.has_meta("player") else 0.94)
-		return drake
-	var root := anchor(Vector3.ZERO)
-	var skin: int = [0xab6536,0x64804a,0x588773,0xab7452,0xbd7887,0x677a52,0x906142,0x54407e,0x779da1,0x6f4641,0xa07761,0x6d8aaa,0xb2adb8,0x9f3829][kind]
-	var trim := 0xe9b951 if level>=12 else 0x9c8273
-	var shape := 0.80 if kind in [0,1,3] else (1.08 if kind in [5,10,11] else 0.95)
-	root.scale=Vector3.ONE*shape
-	cylinder(root,Vector3.UP*0.79,0.36,0.42,0.62,0x352a37)
-	cylinder(root,Vector3.UP*0.65,0.4,0.394,0.09,trim)
-	cylinder(root,Vector3.UP*1.35,0.36,0.32,0.54,skin)
-	cylinder(root,Vector3.UP*1.64,0.36,0.22,0.17,0x302838)
-	if kind in [0,5,6,9]:
-		box(root,Vector3(0,1.26,0.35),Vector3(0.45,0.22,0.34),skin)
-	for side in [-1.0,1.0]:
-		var x: float=side*0.21
-		cylinder(root,Vector3(x,0.28,0),0.15,0.14,0.51,0x33283a)
-		box(root,Vector3(x,0.105,0.07),Vector3(0.27,0.2,0.42),0x211e29)
-		cylinder(root,Vector3(x*2.18,0.86,0.115),0.105,0.14,0.52,skin).rotation.x=-0.48
-		cylinder(root,Vector3(x*2.1,1.04,0),0.2,0.13,0.24,trim)
-		box(root,Vector3(x*0.77,1.44,0.31),Vector3(0.155,0.064,0.058),0xffc141,true).rotation.z=side*0.26
-		cylinder(root,Vector3(x*1.48,1.58,0),0.15,0,0.54,0xfce2ba if kind in [9,13] else skin).rotation.z=-side*(0.6 if kind in [0,9,13] else 1.14)
-		if kind in [4,12,13]:
-			box(root,Vector3(x*2.25,1.13,-0.25),Vector3(0.48,0.97,0.11),skin).rotation.z=-side*0.5
-		if kind in [2,5,8,9,12]:
-			cylinder(root,Vector3(x*0.68,1.23,0.39),0.057,0,0.22,0xf2dcac)
-		if level>10:
-			cylinder(root,Vector3(x,1.79,0.16),0.08,0,0.33,trim)
-	if kind==0:
-		cylinder(root,Vector3(0,0.53,-0.45),0.04,0.165,0.87,skin).rotation.x=1.1
-	if kind==3:
-		cylinder(root,Vector3(0,1.05,0.34),0.065,0.26,0.54,0x904222)
-	return root
+const Cast = preload("res://cast.gd")
+var people: Dictionary={}
+var fountain_wall := -1
+var feature := Vector3.ZERO
+var frost_lights: Array[Node3D]=[]
+var watcher:Node3D
+var square_guest:Node3D
+const HOSTS = ["I","H","P","A","S","."]
+const WALL_DIR = [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]
+
+func resident(mark:String,p:Vector3):
+	var slot:=HOSTS.find(mark)
+	if slot<0:return
+	var dir:int=[0,1,3,1,2,0][slot]
+	var out:Vector3=WALL_DIR[dir]
+	var side:=out.cross(Vector3.UP)
+	var spot:=p+out*1.69
+	if mark==".":
+		spot=p+Vector3(-1.37,0,-1.39)
+	if mark=="S":
+		spot+=side*1.17
+		well(p+out*1.57-side*0.49)
+	var person:=model("local"+str(slot),spot)
+	person.look_at(p,Vector3.UP,true)
+	people[mark]=person
+	if person.has_meta("player"):
+		var player:AnimationPlayer=person.get_meta("player")
+		for clip in player.get_animation_list():
+			if "Idle" in clip:
+				player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+				player.play(clip)
+				player.seek(slot*0.2,true)
+				break
+	else:
+		oval_hat(person,slot)
+	if mark==".":square_guest=person
+	cylinder(self,spot+Vector3.UP*0.012,0.46,0.42,0.02,0x2b1c21)
+	var front:=spot-out*0.54
+	if slot<4:
+		var stall:=anchor(front)
+		stall.rotation.y=-dir*PI/2
+		box(stall,Vector3.UP*0.38,Vector3(2.26,0.74,0.43),0x523525)
+		for i in 9:
+			box(stall,Vector3(i*0.244-0.98,0.39,0.229),Vector3(0.221,0.63,0.042),0x764b31 if i%2==0 else 0x644127)
+		for y in [0.12,0.75,0.82]:
+			box(stall,Vector3.UP*y,Vector3(2.35,0.055,0.54),0x8b552e if y!=0.75 else GOLD)
+		for sign in [-1.0,1.0]:
+			var corner:=Vector3(sign*1.14,0,0)
+			cylinder(stall,corner+Vector3.UP*1.47,0.06,0.059,2.94,0x63401f)
+			cylinder(stall,corner+Vector3.UP*2.08,0.101,0.1,0.21,GOLD)
+		var color:int=[0x91353a,0x3b5966,0x417453,0x633e67][slot]
+		for i in 11:
+			var x:=i*0.245-1.225
+			var fabric:=color if i%2==0 else 0xc5a572
+			box(stall,Vector3(x,2.88,-0.32),Vector3(0.247,0.08,1.86),fabric).rotation.x=0.19
+			cylinder(stall,Vector3(x,2.61,0.6),0.03,0.13,0.22,fabric)
+		for j in 4:
+			var coin:=Vector3(-0.91+j*0.131,0.86,0)
+			if slot==3:
+				cylinder(stall,coin+Vector3.UP*0.016*j,0.061,0.061,0.032*(j+1),GOLD)
+			elif slot==2:
+				cylinder(stall,coin+Vector3.UP*0.098,0.052,0.066,0.18,0x467274)
+				cylinder(stall,coin+Vector3.UP*0.22,0.031,0.025,0.083,GOLD)
+			else:
+				var h:=0.12+j%3*0.071
+				cylinder(stall,coin+Vector3.UP*h/2,0.046,0.046,h,0xffe5ae)
+				cylinder(stall,coin+Vector3.UP*(h+0.058),0.031,0,0.11,FIRE,true)
+		for j in 3:
+			box(stall,Vector3(0.8,0.891+j*0.09,0),Vector3(0.41,0.082,0.35),0x512939 if j!=1 else 0x264743).rotation.y=0.14*j
+		sign_at(front+Vector3.UP*0.23,["INN","SHRINE","SHOP","BANK"][slot],Color("fff1cd"))
+		glow_at(front+Vector3.UP*1.85,0xffdb94,0.62,3.0)
+
+func oval_hat(person:Node3D,slot:int):
+	cylinder(person,Vector3.UP*1.31,0.38,0.36,0.08,0x503441)
+	cylinder(person,Vector3.UP*1.46,0.28,0.15,0.24,[0xa14336,0x295b71,0x326b59,0x8a6239,0x393e5b,0x714058][slot])
+
+func well(p:Vector3):
+	for j in 4:
+		for i in 14:
+			var a:float=(i+0.5*(j%2))*TAU/14
+			solid(p+Vector3(sin(a)*0.65,j*0.184+0.092,cos(a)*0.65),Vector3(0.286,0.175,0.195),0x777270 if j<3 else 0xae9360,a)
+	cylinder(self,p+Vector3.UP*0.56,0.56,0.56,0.06,0x23637a,true)
+	for x in [-0.64,0.64]:
+		cylinder(self,p+Vector3(x,1.44,0),0.06,0.063,1.56,0x6c4c31)
+	cylinder(self,p+Vector3.UP*2.2,0.085,0.085,1.64,0x865527).rotation.z=PI/2
+	cylinder(self,p+Vector3.UP*1.45,0.019,0.019,1.5,GOLD)
+	glow_at(p+Vector3.UP*0.92,ICE,2,2.5)
+
+func alcove(p:Vector3,x:int,y:int,depth:int):
+	for i in [1,0,3,2]:
+		var d:Vector3=WALL_DIR[i]
+		if row_data[y+int(d.z)][x+int(d.x)]=="#":
+			fountain_wall=i
+			break
+	assert(fountain_wall>=0)
+	var out:Vector3=WALL_DIR[fountain_wall]
+	feature=p+out*2.29
+	var mount:=anchor(feature)
+	mount.rotation.y=-PI/2*fountain_wall
+	# The relief faces local +Z. Set its rear inside the stone jamb.
+	var saint:=model("saint"+str((depth-1)%14),Vector3.ZERO)
+	saint.reparent(mount,false)
+	var bounds:=AABB()
+	for node in saint.find_children("*","MeshInstance3D",true,false):
+		var bb:AABB=saint.global_transform.affine_inverse()*node.global_transform*node.get_aabb()
+		bounds=bounds.merge(bb) if bounds.has_volume() else bb
+	var factor:=minf(2.12/maxf(0.1,bounds.size.y),2.2/maxf(0.1,bounds.size.x))
+	saint.scale=Vector3.ONE*factor
+	saint.position=Vector3(-bounds.get_center().x*factor,0.42-bounds.position.y*factor,-0.105-bounds.position.z*factor)
+	box(mount,Vector3(0,1.46,0),Vector3(2.75,2.92,0.185),0x203641)
+	for j in 15:
+		var angle:=PI*(j-7)/15
+		var brick:=box(mount,Vector3(1.24*sin(angle),2.04+1.18*cos(angle),0.14),Vector3(0.25,0.26,0.38),GOLD if j%4==3 else 0x485c6a)
+		brick.rotation.z=-angle
+	for s in [-1,1]:
+		var edge:=Vector3(s*1.25,0,0.16)
+		cylinder(mount,edge+Vector3.UP*1.03,0.116,0.125,2.06,0x546771)
+		for h in [0.16,1.89,2.03]:
+			cylinder(mount,edge+Vector3.UP*h,0.165,0.173,0.11,GOLD)
+	for j in 3:
+		var lip:=cylinder(mount,Vector3(0,0.075+j*0.139,0.28),1.31-j*0.076,1.31-j*0.076,0.14,GOLD if j==1 else 0x536975)
+		lip.scale.z=0.68
+	cylinder(mount,Vector3(0,0.426,0.29),1.09,1.07,0.025,0x236a7e,false).scale.z=0.68
+	for i in 18:
+		var drop:=box(mount,Vector3(sin(i*1.24)*0.75,0.45,0.91+0.13*cos(i)),Vector3(0.016,0.045,0.016),ICE,true)
+		frost_lights.append(drop)
+	glow_at(p+Vector3.UP*2.4,0x7ae4ff,1.35,4)
+	glow_at(feature-out*0.9+Vector3.UP*0.61,0x389aca,0.9,2.7)
+
+func creature(kind:int,level:int)->Node3D:
+	var body:=Cast.new()
+	add_child(body)
+	body.make(kind,level)
+	return body
