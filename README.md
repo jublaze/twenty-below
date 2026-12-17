@@ -4,7 +4,7 @@
 
 Twenty Below is a single-player, turn-based fantasy dungeon crawl in preproduction. Choose a Fighter or Wizard, take a dagger and the clothes on your back, and discover how far you can get before you have to turn home.
 
-**Current milestone · The First Thaw.** Prove one round trip from town to a frozen bell chamber and back. The first playable build is still ahead.
+**Current milestone · The First Thaw.** Prove one round trip from town to a frozen bell chamber and back. The [expedition brief](docs/first-thaw.md) includes the town, map, return routes and playtest checklist. The first playable build is still ahead.
 
 ## The descent
 
