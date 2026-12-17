@@ -4,7 +4,7 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 if (!$Godot) { $Godot = if (Test-Path .tools/godot.exe) { '.tools/godot.exe' } else { (Get-Command godot).Source } }
 $Godot = (Resolve-Path -LiteralPath $Godot).Path
 $flavor = if ($LocalArt) {'Personal'} else {'Public'}
-$folder = Join-Path (Get-Location) "dist/Twenty-Below-0.3-$flavor"
+$folder = Join-Path (Get-Location) "dist/Twenty-Below-1.0-$flavor"
 $stage = Join-Path $folder 'game'
 $client = Join-Path $stage 'client'
 $notices = Join-Path $folder 'licenses'
@@ -22,7 +22,7 @@ foreach ($file in 'main.gd','main.tscn','world.gd','cast.gd','engraving.gd','pro
 if ($LocalArt) {
     $art = Join-Path $stage '.private'
     New-Item -ItemType Directory -Path $art -Force | Out-Null
-    $names = @('fighter','wizard','alyssa','orinda','regis') + (0..13 | ForEach-Object { "saint$_" }) + (0..5 | ForEach-Object { "local$_" })
+    $names = @('fighter','wizard','alyssa','orinda','regis','pip') + (0..13 | ForEach-Object { "saint$_" }) + (0..5 | ForEach-Object { "local$_" })
     foreach ($name in $names) { Copy-Item -LiteralPath ".private/$name.glb" -Destination $art }
     Copy-Item -LiteralPath '.private/calendar.txt' -Destination $art
     'Private art edition for local play. Keep this folder and archive private.' | Set-Content -LiteralPath "$folder/Personal edition.txt"

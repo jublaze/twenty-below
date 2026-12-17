@@ -20,6 +20,9 @@ func paint(rgb: int, glow := false) -> StandardMaterial3D:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color.hex((rgb << 8) | 255)
 		mat.roughness = 0.84
+		if rgb in [GOLD,0xc8d9e4,0x947555]:
+			mat.metallic=0.65
+			mat.roughness=0.29
 		if glow:
 			mat.emission_enabled = true
 			mat.emission = mat.albedo_color
@@ -61,7 +64,7 @@ func batch():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		var cube := BoxMesh.new()
-		cube.material = paint(key)
+		cube.material = masonry(key)
 		mm.mesh = cube
 		mm.instance_count = groups[key].size()
 		for i in mm.instance_count:
@@ -83,6 +86,7 @@ func glow_at(p: Vector3, rgb: int, power: float, radius: float):
 
 func _process(_dt: float):
 	var t := Time.get_ticks_msec() * 0.001
+	if is_instance_valid(beacon):beacon.position.y=1.7+sin(t*1.88)*0.058
 	for i in frost_lights.size():
 		frost_lights[i].position.y=0.45+0.28*absf(sin(t*1.9+i*0.7))
 	if is_instance_valid(square_guest):
@@ -175,7 +179,8 @@ func standard(p:Vector3,yaw:float,zone:int):
 	for y in [0.32,-0.32]:
 		solid(badge+Vector3.UP*y,Vector3(0.12,0.12,0.03),GOLD,yaw,PI/4)
 
-func make(rows: Array, depth: int, kind:int):
+func make(rows: Array, depth: int, kind:int, facts:Dictionary):
+	prepare_stone()
 	rng.seed = 412+depth
 	var zone := int(ceil(depth/4.0))
 	var palette := [0x593d36,0x39465a,0x24515a,0x574870,0x61423e,0x566880]
@@ -227,8 +232,16 @@ func make(rows: Array, depth: int, kind:int):
 			if depth>0 and mark in ["J","S","B","L","V"]:
 				lamp(p+Vector3(-1.87,0,-1.82))
 			if depth==0:
-				if kind>=0:resident(mark,p)
+				if kind>=0:
+					resident(mark,p)
+					if mark==".":
+						town_tree(p,facts)
+				elif mark=="~" and x==2 and y==1:
+					lamp(p+Vector3(-1.11,0,-0.69))
+					lamp(p+Vector3(1.11,0,-0.69))
 				continue
+			if mark in ["Q","W","Z","N"]:story_place(p,mark,depth,facts)
+			if mark in ["B","K","U","J","S"]:district(p,zone,mark)
 			if mark=="F":
 				alcove(p,x,y,depth)
 			if mark=="U":
@@ -244,6 +257,7 @@ func make(rows: Array, depth: int, kind:int):
 				fire.position.y=1.8
 				hearth.add_child(fire)
 			if mark in ["D","R","C"]:
+				if mark=="R":mirror(p+Vector3(-1.55,0,1.55))
 				var altar := p+Vector3(-1.55,0,1.55)
 				cylinder(self,altar+Vector3.UP*0.7,0.35,0.29,1.4,0x594457)
 				var gem := box(self,altar+Vector3.UP*1.8,Vector3(0.35,0.35,0.35),{"D":GOLD,"R":ICE,"C":0xe5414f}[mark],true)
@@ -319,6 +333,12 @@ func model(key: String, p: Vector3) -> Node3D:
 					# Clips are optional. The camera works with static models too.
 				return root
 	# Public stand-ins are simple board pieces with a contrasting face marker.
+	if not key.begins_with("saint"):
+		var suit:=Cast.new()
+		root.add_child(suit)
+		suit.citizen(key)
+		root.set_meta("citizen",true)
+		return root
 	var tint: int = {"fighter":0x308780,"wizard":0x7454bd,"enemy":0xa24c34,"alyssa":0x6f9968,"orinda":0xd49e61,"regis":0x3261aa}.get(key,0x80a1b8)
 	cylinder(root,Vector3.UP*0.48,0.41,0.22,0.96,tint)
 	cylinder(root,Vector3.UP*1.12,0.29,0.24,0.41,GOLD)
@@ -363,7 +383,7 @@ func resident(mark:String,p:Vector3):
 				player.play(clip)
 				player.seek(slot*0.2,true)
 				break
-	else:
+	elif not person.has_meta("citizen"):
 		oval_hat(person,slot)
 	if mark==".":square_guest=person
 	cylinder(self,spot+Vector3.UP*0.012,0.46,0.42,0.02,0x2b1c21)
@@ -464,3 +484,166 @@ func creature(kind:int,level:int)->Node3D:
 	add_child(body)
 	body.make(kind,level)
 	return body
+static var grain:ImageTexture
+static var relief:ImageTexture
+var beacon:Node3D
+var lost_boy:Node3D
+var witness:Vector3
+
+# Tileable colour and relief textures. One shared pair, no disk cache.
+func prepare_stone():
+	if grain or DisplayServer.get_name()=="headless":return
+	var noise:=FastNoiseLite.new()
+	noise.seed=1929
+	noise.frequency=0.069
+	noise.fractal_octaves=5
+	var img:=noise.get_seamless_image(256,256,false,false,0.2)
+	img.convert(Image.FORMAT_RGB8)
+	var normal:=img.duplicate() as Image
+	normal.bump_map_to_normal_map(2.4)
+	normal.generate_mipmaps()
+	relief=ImageTexture.create_from_image(normal)
+	for y in 256:
+		for x in 256:
+			var v:=img.get_pixel(x,y).r
+			img.set_pixel(x,y,Color.WHITE*(0.68+v*0.51))
+	img.generate_mipmaps()
+	grain=ImageTexture.create_from_image(img)
+
+func masonry(key:int)->StandardMaterial3D:
+	var mat:=paint(key).duplicate() as StandardMaterial3D
+	if grain and key!=GOLD:
+		mat.uv1_triplanar=true
+		mat.uv1_world_triplanar=true
+		mat.uv1_scale=Vector3.ONE*0.4
+		mat.albedo_texture=grain
+		mat.normal_enabled=true
+		mat.normal_texture=relief
+		mat.normal_scale=0.45
+	return mat
+
+func mirror(p:Vector3):
+	var disc:=anchor(p+Vector3.UP*1.91)
+	disc.rotation.y=2.3
+	for j in 2:
+		var ring:=TorusMesh.new()
+		ring.outer_radius=0.62-0.07*j
+		ring.inner_radius=ring.outer_radius-0.046
+		part(disc,ring,Vector3.ZERO,GOLD if j==0 else ICE,j==1).rotation.x=PI/2
+	cylinder(disc,Vector3.ZERO,0.52,0.52,0.04,0x24334b).rotation.x=PI/2
+
+func pipe_organ(p:Vector3):
+	for j in 9:
+		var h:=0.73+0.18*absi(j-4)
+		var base:=p+Vector3((j-4)*0.155,0,0)
+		cylinder(self,base+Vector3.UP*h*0.5,0.065,0.067,h,0xa37b54)
+		cylinder(self,base+Vector3.UP*h,0.083,0.097,0.08,GOLD)
+
+func district(p:Vector3,zone:int,mark:String):
+	var high:=p+Vector3(0,3.89,0)
+	if zone==1:
+		for s in [-1,1]:
+			var q:=high+Vector3(1.34*s,0,-1.33)
+			cylinder(self,q+Vector3.DOWN*0.34,0.025,0.025,0.85,0x684234)
+			cylinder(self,q+Vector3.DOWN*0.83,0.235,0.127,0.32,0x917142)
+			cylinder(self,q+Vector3.DOWN,0.269,0.211,0.055,GOLD)
+			cylinder(self,q+Vector3.DOWN*1.08,0.052,0.052,0.161,GOLD)
+	elif zone==2:
+		for s in [-1,1]:
+			solid(p+Vector3(s*2.02,0.008,0),Vector3(0.39,0.012,4.94),0x126277)
+			for k in 2:
+				solid(p+Vector3(s*(1.8+0.45*k),0.06,0),Vector3(0.065,0.15,4.94),0x958157)
+	elif zone==3:
+		for i in 6:
+			var foot:=high+Vector3(i*0.48-1.22,0,-1.14)
+			solid(foot,Vector3(0.45,0.31+i*0.24,1.21),STONE[i])
+			solid(foot+Vector3.DOWN*(0.16+i*0.12),Vector3(0.48,0.045,1.35),GOLD)
+	elif zone==4:
+		for s in [-1,1]:
+			var q:=high+Vector3(s*1.35,-0.31,0)
+			cylinder(self,q,0.16,0.16,5.0,0x854b33).rotation.x=PI/2
+			for i in 5:
+				cylinder(self,q+Vector3(0,0,i-2),0.212,0.212,0.14,GOLD).rotation.x=PI/2
+	elif zone==5:
+		for s in [-1,1]:
+			pipe_organ(p+Vector3(1.17*s,2.48,-1.52))
+	if mark in ["B","K","S"]:
+		for s in [-1,1]:
+			solid(p+Vector3(s*0.89,0.009,0),Vector3(0.033,0.012,4.99),GOLD)
+			for j in 7:
+				solid(p+Vector3(s*0.962,0.009,j*0.64-1.92),Vector3(0.085,0.012,0.085),GOLD,PI/4)
+		solid(p+Vector3.UP*0.004,Vector3(1.74,0.009,4.98),[0,0x64252b,0x144446,0x482948,0x49221d,0x284673][zone])
+
+func play_pose(actor:Node3D,prefix:String):
+	if not actor.has_meta("player"):return
+	var player:AnimationPlayer=actor.get_meta("player")
+	for clip in player.get_animation_list():
+		if clip.begins_with(prefix):
+			player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+			player.play(clip)
+			player.advance(0.15)
+			break
+
+func town_tree(p:Vector3,facts:Dictionary):
+	var count:=int(facts.extra.saved)
+	for i in 20:
+		var a:=TAU*i/20.0
+		var q:=p+Vector3(1.89*cos(a),3.22,1.89*sin(a))
+		cylinder(self,q,0.014,0.014,1.27,0x835e43)
+		cylinder(self,q+Vector3.DOWN*0.69,0.108,0.064,0.21,0xffca68 if i<facts.bells else 0x563c32,i<facts.bells)
+	for i in count:
+		var a:=TAU*i/20.0
+		var q:=p+Vector3(1.37*cos(a),0.037,1.37*sin(a))
+		cylinder(self,q,0.084,0.076,0.068,0x47afba,true)
+	if facts.journey.choices[1]==1:
+		var kid:=model("pip",p+Vector3(1.35,0,-1.46))
+		play_pose(kid,"09_")
+		kid.scale=Vector3.ONE*0.84
+		kid.look_at(p,Vector3.UP,true)
+		people["pip"]=kid
+
+func story_place(p:Vector3,mark:String,d:int,facts:Dictionary):
+	if mark=="Z":
+		for i in 6:
+			solid(p+Vector3(0,0.013,i*0.64-1.61),Vector3(4.3,0.024,0.61),0x102745)
+			for s in [-1,1]:
+				cylinder(self,p+Vector3(s*1.66,0.51,i*0.64-1.61),0.186,0.005,0.68+i*0.12,ICE,true)
+		glow_at(p+Vector3.UP*0.7,ICE,3,3)
+		return
+	if mark=="N":
+		lamp(p+Vector3(1.2,0,-0.92))
+		pipe_organ(p+Vector3(1.1,0,-1.8))
+		return
+	if mark=="Q":
+		var post:=anchor(p+Vector3(0.52,0,-1.41))
+		post.rotation.y=-0.75
+		box(post,Vector3.UP*0.86,Vector3(0.105,1.72,0.105),0x845233)
+		box(post,Vector3.UP*1.48,Vector3(1,0.8,0.096),0x553522)
+		box(post,Vector3(0,1.49,0.061),Vector3(0.71,0.68,0.022),0xf2d79e)
+		for i in 6:
+			box(post,Vector3(0,1.29+i*0.078,0.081),Vector3(0.34+0.16*sin(i),0.016,0.008),0x542e1c)
+		cylinder(post,Vector3(0,1.77,0.104),0.076,0.076,0.04,0xb22523).rotation.x=PI/2
+		glow_at(post.position+Vector3.UP*2,0xffca81,1.2,3.3)
+		return
+	witness=p+Vector3(0,0,-1.52)
+	var base:=witness+Vector3(-0.83,0,0)
+	beacon=anchor(base+Vector3.UP*1.7)
+	cylinder(self,base+Vector3.UP*0.66,0.29,0.162,1.32,0x574233)
+	cylinder(beacon,Vector3.ZERO,0.142,0.14,0.38,0xc8f7ff,true)
+	for s in [-1,1]:
+		cylinder(beacon,Vector3.UP*s*0.21,0.235,0.155,0.082,GOLD)
+	glow_at(base+Vector3.UP*1.71,0xc7f3ff,2.4,4.8)
+	if d==1 and facts.extra.resolved==0:
+		lost_boy=model("pip",witness+Vector3.UP*0.34)
+		play_pose(lost_boy,"18_")
+		lost_boy.scale=Vector3.ONE*0.86
+		cylinder(self,witness+Vector3.UP*0.028,0.69,0.69,0.042,0x090f19)
+		cylinder(self,witness+Vector3.UP*0.31,0.46,0.46,0.069,0x69412c)
+		for side in [-1,1]:
+			cylinder(self,witness+Vector3(side*0.41,2.18,-0.08),0.018,0.019,3.75,0xb4894a)
+	else:
+		pipe_organ(witness)
+	var coffer:=anchor(witness+Vector3(0.89,0.25,0.05))
+	box(coffer,Vector3.ZERO,Vector3(0.72,0.46,0.38),0x67371e)
+	for s in [-1,1]:
+		box(coffer,Vector3(s*0.24,0,0),Vector3(0.065,0.5,0.412),GOLD)

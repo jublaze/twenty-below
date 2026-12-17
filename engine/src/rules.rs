@@ -70,23 +70,26 @@ impl Damage {
 pub fn hits(face: i32, attack: i32, defense: i32) -> bool {
     face == 20 || (face != 1 && face + attack >= defense)
 }
-// Each entry has an independent level and archetype. These are house profiles.
-const SPECIES: [(&str, i32, i32, i32); 15] = [
-    ("Kobold", 1, -1, -1),
-    ("Goblin", 0, 0, -1),
-    ("Orc", -1, 0, 1),
-    ("Dwarf", 0, 2, 0),
-    ("Harpy", 2, -1, 0),
-    ("Troll", -1, 2, 1),
-    ("Bugbear", 0, 1, 1),
-    ("Double", 1, 0, 0),
-    ("Ghoul", 1, 0, 0),
-    ("Minotaur", 0, 1, 2),
-    ("Ogre", -2, 2, 2),
-    ("Giant", -1, 2, 2),
-    ("Vampire", 2, 0, 1),
-    ("Cinder fiend", 1, 1, 2),
-    ("Dragon", 0, 3, 2),
+// Source and adaptation details in docs/rules.md. The first column is the
+// starting creature level, followed by base combat at that level. Add Warrior
+// levels to an intelligent creature. Templates keep the host progression.
+const SPECIES: [(&str, i32, i32, i32, i32, i32, i32); 15] = [
+    // name, base level, base combat, Dex + size, dodge, hide, weapon
+    ("Kobold", 1, 1, 2, 1, 1, 2),
+    ("Goblin", 1, 1, 1, 0, 1, 2),
+    ("Orc", 1, 1, 0, 0, 2, 3),
+    ("Dwarf", 1, 1, 0, 0, 3, 2),
+    ("Harpy", 7, 7, 2, 0, 1, 2),
+    ("Cave troll", 6, 4, -1, 0, 5, 6),
+    ("Bugbear", 3, 2, 1, 0, 3, 4),
+    ("Double", 1, 1, 1, 0, 2, 3),
+    ("Ghoul", 2, 1, 2, 0, 2, 3),
+    ("Minotaur", 6, 6, -1, 0, 4, 6),
+    ("Ogre", 5, 3, -1, 0, 4, 6),
+    ("Frost giant", 14, 10, -2, 0, 7, 8),
+    ("Vampire", 1, 1, 2, 0, 3, 4),
+    ("Cinder fiend", 8, 8, 2, 0, 4, 5),
+    ("Ice dragon", 15, 15, -1, 0, 7, 7),
 ];
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Foe {
@@ -105,7 +108,7 @@ pub struct Foe {
 impl Foe {
     pub fn new(level: i32, keeper: bool) -> Self {
         let kinds = [
-            0, 1, 2, 3, 4, 6, 5, 7, 8, 9, 10, 11, 12, 4, 13, 14, 7, 12, 14, 0,
+            0, 1, 2, 3, 6, 5, 4, 7, 8, 9, 10, 12, 4, 11, 13, 14, 7, 12, 14, 0,
         ];
         let kind = if keeper {
             kinds[level as usize - 1]
@@ -113,14 +116,10 @@ impl Foe {
             (level as usize * 7) % 15
         };
         let level = if keeper { level } else { (level - 2).max(1) };
-        let (name, agility, hide, might) = SPECIES[kind];
+        let kind = if SPECIES[kind].1 > level { 1 } else { kind };
+        let (name, base, bcb, agility, dodge, hide, weapon) = SPECIES[kind];
+        let combat = bcb + level - base;
         let rank = level - 1;
-        // Kobolds and other trained humanoids advance as warriors.
-        // Undead without role levels use their creature combat progression.
-        let combat = match kind {
-            8 | 12 => level / 2,
-            _ => level,
-        };
         Self {
             kind,
             level,
@@ -129,10 +128,10 @@ impl Foe {
             } else {
                 format!("{} {}", if keeper { "Warden" } else { "Lost" }, name)
             },
-            defense: 10 + agility + combat,
-            attack: 2 + combat,
-            toughness: 2 + hide + rank / 2,
-            damage: 2 + might + rank / 2,
+            defense: 10 + agility + combat + dodge,
+            attack: agility + combat,
+            toughness: hide + rank / 3,
+            damage: weapon + rank / 3,
             track: Damage::default(),
             keeper,
             rounds: 0,

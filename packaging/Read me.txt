@@ -1,4 +1,4 @@
-TWENTY BELOW    |    Windows x64    |    0.3 Ye Olde Betterment
+TWENTY BELOW    |    Windows x64    |    1.0 Let There Be Thaw
 
 Extract the entire folder. Start Twenty Below.exe. No installation, Rust toolchain or network connection is needed for play.
 
@@ -18,6 +18,12 @@ Use the D-pad to walk, turn or choose an action. A confirms. B goes back. X open
 
 Win the fight and find the bell. Retreat preserves warden injuries. Bank silver before taking risks. If you fall, rescue costs a day and half the money in your purse. The return cord in your map works outside combat. Visit the shrine for levels. Ring all twenty bells there to finish.
 
-Each action saves locally in the heroes folder under %APPDATA%\Godot\app_userdata\Twenty Below. Close one copy before opening another. Back up that folder before switching builds.
+Read brass notices and look for white lanterns. J opens thy book of discoveries. Tab in town lets thee return to places already visited. The high street has no toll. Yet.
 
-This is an unsigned Windows playtest. Creature progression and damage use house rules. Outfits are cosmetic. The public edition uses simpler heroes, townsfolk and fountains. The game folder includes Godot and a separate Rust simulation. See licenses for third-party notices.
+F uses thy talent. Fighters can Brace for a hit or a failed cold check. A Wizard's Lantern Light reveals rooms and lowers the next foe's defense for one attack. Talents risk fatigue. Use L to inspect and V to wait. Check the map for cold checks and the hearth. Winter clothing and a lit furnace can save thy toes.
+
+Thy first three vows of a kind unlock a stronger gift. Ask at the shrine. Settings include larger print, sound cues, instant turns and extra letter keys.
+
+Each action saves locally in the heroes folder under %APPDATA%\Godot\app_userdata\Twenty Below. Close one copy before opening another. The first time a 0.2 or 0.3 hero is loaded, the game keeps a before-1.0 copy. Older builds cannot read upgraded heroes. Back up the folder before switching builds.
+
+This Windows game is unsigned. Creature progression and damage use house rules. Outfits are cosmetic. The public edition uses simpler heroes, townsfolk and fountains. The game folder includes Godot and a separate Rust simulation. See licenses for third-party notices.

@@ -225,3 +225,162 @@ fn empty_plinth_is_not_a_free_lift() {
     g.apply("recall");
     assert_eq!((g.depth, g.silver), (0, 16));
 }
+#[test]
+fn ice_boundaries() {
+    for (t, bare, coat) in [
+        (40, 0, 0),
+        (39, 60, 0),
+        (0, 60, 0),
+        (-1, 10, 60),
+        (-20, 10, 60),
+        (-21, 1, 10),
+    ] {
+        assert_eq!(cadence(t, false), bare);
+        assert_eq!(cadence(t, true), coat);
+    }
+    let mut g = Game::new("Ice".into(), true, 0, 2);
+    g.arrive(1);
+    g.weather(59);
+    g.apply("left");
+    g.apply("inspect");
+    assert_eq!(g.journey.cold_checks, 0);
+    let mut g: Game = serde_json::from_value(serde_json::to_value(g).unwrap()).unwrap();
+    g.maps = floors();
+    g.weather(1);
+    assert_eq!(g.journey.cold_checks, 1);
+    g.arrive(0);
+    assert_eq!(g.journey.cold_checks, 0);
+}
+#[test]
+fn the_lanterns() {
+    for d in 1..=20 {
+        for choice in ["mercy", "money"] {
+            let mut g = Game::new("Pip".into(), true, 0, 1);
+            g.arrive(d);
+            for target in ['W', 'Q', 'D', 'R', 'V', 'L'] {
+                route(&g, target);
+            }
+            let lamp = find(g.map(), 'W');
+            g.pos = lamp;
+            g.apply("use");
+            assert_eq!(g.menu, "Lamp");
+            g.apply(choice);
+            let initial = (g.bank, g.conviction, g.news());
+            for cmd in ["close", "use", choice, "close"] {
+                g.apply(cmd);
+            }
+            assert_eq!((g.bank, g.conviction, g.news()), initial);
+            assert_eq!(g.floors[d].lit, choice == "mercy");
+            g.arrive(0);
+            assert_eq!(g.news(), initial.2);
+        }
+    }
+}
+#[test]
+fn every_chamber_has_an_exit() {
+    let mut g = Game::new("Scout".into(), false, 1, 8);
+    for d in 1..=20 {
+        g.arrive(d);
+        let mut work = VecDeque::from([g.pos]);
+        let mut seen = std::collections::HashSet::new();
+        while let Some(p) = work.pop_front() {
+            if !seen.insert(p) {
+                continue;
+            }
+            for h in 0..4 {
+                let q = step(p, h);
+                if at(g.map(), q) != '#' {
+                    work.push_back(q);
+                }
+            }
+        }
+        assert_eq!(
+            seen.len(),
+            g.map()
+                .iter()
+                .map(|l| l.chars().filter(|&c| c != '#').count())
+                .sum::<usize>(),
+            "Disconnected floor {d}"
+        );
+    }
+}
+#[test]
+fn warrior_and_species_levels() {
+    let k = Foe::new(1, true);
+    let last = Foe::new(20, true);
+    assert_eq!((k.kind, k.attack, k.defense, k.damage), (0, 3, 14, 2));
+    assert_eq!((last.kind, last.attack, last.defense), (0, 22, 33));
+    assert_eq!(Foe::new(6, true).attack, 3);
+    assert_eq!(Foe::new(14, true).attack, 8);
+    for n in 1..=20 {
+        assert_eq!(Foe::new(n, true).level, n);
+    }
+}
+#[test]
+fn invalid_spells_and_travel_are_free() {
+    for wizard in [true, false] {
+        let mut g = Game::new("Yew".into(), wizard, 1, 4);
+        g.apply("visit A");
+        assert_eq!(g.tile(), 'I');
+        g.arrive(1);
+        g.fatigue = 3;
+        g.apply("talent");
+        assert!(g.casts.is_empty());
+        g.fatigue = 0;
+        g.apply("talent");
+        assert_eq!(g.casts.len(), 1);
+        assert_eq!(g.journey.omen, wizard);
+        assert_ne!(g.journey.guard, wizard);
+    }
+}
+
+#[test]
+fn all_locks_pay_at_most_once() {
+    for d in 1..=20 {
+        let mut g = Game::new("Lock".into(), true, 1, 9);
+        g.arrive(d);
+        g.pos = find(g.map(), 'D');
+        let answer = if LOCKS[d - 1].3 { "low" } else { "high" };
+        for _ in 0..2 {
+            g.apply("use");
+            g.apply(answer);
+        }
+        assert_eq!(g.bank, 12);
+    }
+}
+#[test]
+fn old_save_keeps_a_copy_and_unknown_roles_fail_closed() {
+    let g = Game::new("Keeper".into(), false, 1, 47);
+    let mut data = serde_json::to_value(g).unwrap();
+    let file =
+        Save(std::env::temp_dir().join(format!("below-migration-{}.json", std::process::id())));
+    data["version"] = json!(1);
+    data.as_object_mut().unwrap().remove("journey");
+    let before = serde_json::to_vec(&data).unwrap();
+    fs::write(&file.0, &before).unwrap();
+    let mut copy = file.load_with_backup().unwrap();
+    assert_eq!(copy.journey.path, "fighter");
+    file.write(&copy).unwrap();
+    let backup = file.0.with_extension("before-1.0.json");
+    assert_eq!(fs::read(&backup).unwrap(), before);
+    copy.journey.path = "unknown".into();
+    file.write(&copy).unwrap();
+    assert!(file.read().is_none());
+    fs::remove_file(backup).unwrap();
+    fs::remove_file(file.0).unwrap();
+}
+#[test]
+fn first_fight_sample() {
+    for wizard in [false, true] {
+        let mut wins = 0;
+        for seed in 1..=400 {
+            let mut g = Game::new("Trial".into(), wizard, 0, seed);
+            g.arrive(1);
+            if go(&mut g, 'K') {
+                wins += 1;
+            }
+        }
+        println!("Starter dagger vs warden, wizard={wizard}: {wins}/400 victories");
+        assert!(wins >= 100 && wins < 400);
+    }
+}

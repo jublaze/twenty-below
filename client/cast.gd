@@ -14,6 +14,37 @@ var skull:Node3D
 var weapon_arm:Node3D
 var phase:=0.0
 
+func wing(x:float,skin:int,cloth:int,bird:bool):
+	var root:=Vector3(x*0.18,0.42,-0.15)
+	var joint:=Vector3(x*0.47,0.86,-0.45)
+	var peak:=Vector3(x*0.61,1.04,-0.88)
+	link(chest,root,joint,0.099,0.068,skin)
+	link(chest,joint,peak,0.07,0.034,skin)
+	link(chest,joint,joint+Vector3(x*0.09,0.18,-0.046),0.06,0,BONE)
+	var sail:=ImmediateMesh.new()
+	var mat:=StandardMaterial3D.new()
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo=true
+	sail.surface_begin(Mesh.PRIMITIVE_TRIANGLES,mat)
+	var edge:=[root,Vector3(x*0.31,0.045,-0.59),Vector3(x*0.44,0.25,-0.84),Vector3(x*0.57,0.53,-0.99),peak]
+	var shade:=Color.hex((cloth<<8)|255)
+	for j in range(4):
+		var a:Vector3=edge[j]
+		var b:Vector3=edge[j+1]
+		var mid:=a.lerp(b,0.5).lerp(joint,0.139)
+		if j>0:link(chest,joint,a,0.041,0.012,skin)
+		for ends in [[a,mid],[mid,b]]:
+			var norm:Vector3=(ends[0]-joint).cross(ends[1]-joint).normalized()
+			for point in [joint,ends[0],ends[1]]:
+				sail.surface_set_normal(norm)
+				sail.surface_set_color(shade.lightened(0.41 if point==joint else 0.06))
+				sail.surface_add_vertex(point)
+			if bird:link(chest,joint,ends[1]+Vector3(0,-0.13,-0.12),0.084,0.009,cloth if j%2 else BONE)
+	sail.surface_end()
+	var wing_node:=MeshInstance3D.new()
+	wing_node.mesh=sail
+	chest.add_child(wing_node)
+
 func pivot(parent:Node3D,p:Vector3)->Node3D:
 	var child:=Node3D.new()
 	parent.add_child(child)
@@ -64,7 +95,7 @@ func make(k:int,level:int):
 	var beast:=k in [0,6,9,14]
 	var horns:=k in [0,9,13,14]
 	var huge:=k in [5,9,10,11,13]
-	var knight:=k in [2,3,6,9,11] or level>=16
+	var knight:=k in [2,3,6,9,11] or (level>=16 and k!=14)
 	var eye:=0x8ef5ff if k in [7,8,11] else (0xff4116 if k in [12,13] else 0xf8bd40)
 	scale=Vector3(1.14 if huge else 1.0,1.0,1.0)*(0.86 if k in [0,1,3] else (1.01 if huge else 0.95))
 	chest=pivot(self,Vector3(0,0.58,0))
@@ -122,7 +153,9 @@ func make(k:int,level:int):
 		link(arm,elbow,fist,0.105,0.089,LEATHER)
 		link(arm,elbow.lerp(fist,0.6),elbow.lerp(fist,0.78),0.114,0.107,TRIM)
 		oval(arm,fist,Vector3(0.117,0.109,0.109),skin)
-		if x>0:
+		if x>0 and k==14:
+			for i in 3:link(arm,fist+Vector3(0.06*i-0.06,0,0.048),fist+Vector3(0.09*i-0.09,-0.1,0.208),0.041,0,BONE)
+		elif x>0:
 			var tip:=fist+Vector3(0,0.637,0.35)
 			link(arm,fist-Vector3(0,0.42,0.22),tip,0.031,0.028,LEATHER)
 			link(arm,tip-Vector3(0,0.109,0.057),tip,0.053,0.052,TRIM)
@@ -159,13 +192,7 @@ func make(k:int,level:int):
 			link(chest,Vector3(x*0.235,0.46,-0.15),Vector3(x*0.29,-0.39,-0.45),0.18,0.041,cloth)
 			link(skull,Vector3(x*0.25,0.26,-0.017),Vector3(x*0.25,-0.25,-0.15),0.165,0.038,0x1b1b2b)
 		if k in [4,12,13,14]:
-			var peak:=Vector3(x*0.62,0.99,-0.62)
-			link(chest,Vector3(x*0.19,0.47,-0.12),peak,0.101,0.059,skin)
-			link(chest,peak,peak+Vector3(x*0.09,0.145,-0.035),0.059,0,BONE)
-			for j in 7:
-				var feather:=Vector3(x*(0.39+j*0.052),0.125+j*0.124,-0.79+j*0.028)
-				link(chest,Vector3(x*0.18,0.42,-0.15),feather,0.113,0,cloth if j%2 else DARK)
-				link(chest,peak,feather-Vector3(0,0.16,0.22),0.099,0,skin if j%2 else cloth)
+			wing(x,skin,cloth,k==4)
 		if k in [3,11]:
 			for j in 3:
 				var a:=Vector3(x*(0.047+j*0.073),-0.18,0.32)
@@ -187,3 +214,30 @@ func _process(dt:float):
 	weapon_arm.rotation.x=sin(phase)*0.09+reach*0.77
 	weapon_arm.position.z=reach*0.28
 	chest.rotation.x=reach*0.18
+func citizen(key:String):
+	var palette:=["fighter","wizard","alyssa","orinda","regis","local0","local1","local2","local3","local4","local5","pip"]
+	var k:=maxi(palette.find(key),0)
+	var coat:int=CLOTH[k]
+	var skin:int=[0xcf905f,0xdba378,0x925832,0x9e603b,0xf2bb91][k%5]
+	var hair:int=[DARK,0x75513b,0x9a4525,0xd6a354,0xb8a699][k%5]
+	for s in [-1.0,1.0]:
+		var foot:=Vector3(0.155*s,0.13,0)
+		oval(self,foot,Vector3(0.148,0.12,0.19),LEATHER)
+		link(self,foot,foot+Vector3.UP*0.52,0.115,0.136,0x463645)
+		link(self,Vector3(s*0.28,1.03,0),Vector3(s*0.39,0.736,0.164),0.13,0.082,coat)
+		oval(self,Vector3(s*0.39,0.714,0.18),Vector3.ONE*0.093,skin)
+	link(self,Vector3.UP*0.48,Vector3.UP*1.135,0.36,0.311,coat)
+	link(self,Vector3.UP*0.69,Vector3.UP*0.787,0.36,0.344,LEATHER)
+	oval(self,Vector3(0,0.73,0.344),Vector3(0.076,0.064,0.033),TRIM)
+	oval(self,Vector3.UP*1.44,Vector3(0.38,0.387,0.344),skin)
+	oval(self,Vector3(0,1.613,-0.055),Vector3(0.402,0.29,0.366),hair)
+	for s in [-1.0,1.0]:
+		oval(self,Vector3(s*0.15,1.434,0.304),Vector3(0.059,0.074,0.045),DARK)
+		oval(self,Vector3(s*0.14,1.46,0.348),Vector3.ONE*0.013,BONE)
+		link(self,Vector3(s*0.075,1.51,0.347),Vector3(s*0.23,1.56,0.282),0.022,0.024,hair)
+	link(self,Vector3(-0.08,1.28,0.3),Vector3(0.08,1.28,0.3),0.011,0.011,DARK)
+	if k in [1,3,5,8,11]:
+		link(self,Vector3.UP*1.69,Vector3.UP*1.77,0.47,0.46,coat)
+		link(self,Vector3.UP*1.76,Vector3.UP*2.04,0.34,0.095,coat)
+		link(self,Vector3.UP*1.76,Vector3.UP*1.798,0.35,0.335,TRIM)
+	if k>=5:scale=Vector3.ONE*0.87
