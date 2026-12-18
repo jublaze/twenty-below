@@ -243,7 +243,7 @@ func standard(p:Vector3,yaw:float,zone:int):
 		solid(badge+Vector3.UP*y,Vector3(0.12,0.12,0.03),GOLD,yaw,PI/4)
 
 func make(rows: Array, depth: int, kind:int, facts:Dictionary):
-	hero_index=clampi(int(facts.get("look",0)),0,7)
+	hero_index=clampi(int(facts.get("look",0)),0,10)
 	prepare_stone()
 	rng.seed = 412+depth
 	var zone := int(ceil(depth/4.0))
@@ -321,11 +321,19 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 				fire.position.y=1.8
 				hearth.add_child(fire)
 			if mark in ["D","R","C"]:
-				if mark=="R":mirror(p+Vector3(-1.55,0,1.55))
 				var altar := p+Vector3(-1.55,0,1.55)
-				cylinder(self,altar+Vector3.UP*0.7,0.35,0.29,1.4,0x594457)
-				var gem := box(self,altar+Vector3.UP*1.8,Vector3(0.35,0.35,0.35),{"D":GOLD,"R":ICE,"C":0xe5414f}[mark],true)
-				gem.rotation=Vector3(0.6,0.2,0.7)
+				if mark=="R":
+					mirror(altar)
+				elif mark=="D":
+					if not prop_model("prop_riddle_altar",self,altar,1.95,0.65):
+						cylinder(self,altar+Vector3.UP*0.7,0.35,0.29,1.4,0x594457)
+						var gem := box(self,altar+Vector3.UP*1.8,Vector3(0.35,0.35,0.35),GOLD,true)
+						gem.rotation=Vector3(0.6,0.2,0.7)
+					glow_at(altar+Vector3.UP*1.8,GOLD,1.4,3.4)
+				else:
+					cylinder(self,altar+Vector3.UP*0.7,0.35,0.29,1.4,0x594457)
+					var gem := box(self,altar+Vector3.UP*1.8,Vector3(0.35,0.35,0.35),0xe5414f,true)
+					gem.rotation=Vector3(0.6,0.2,0.7)
 			if mark=="K":
 				warden=anchor(p)
 				watcher=creature(kind,depth)
@@ -349,10 +357,11 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 				glow_at(p+Vector3(-1.29,2.4,1.42),0xffca89,1.3,4)
 			if mark=="G":
 				gate = anchor(p+Vector3(0,0,-2.5))
-				for j in range(-5,6):
-					box(gate,Vector3(j*0.37,2,0),Vector3(0.1,4,0.1),0x776754)
-				for j in [0.7,1.85,2.9]:
-					box(gate,Vector3(0,j,0),Vector3(4.6,0.11,0.14),0x493b35)
+				if not prop_model("prop_iron_grille",gate,Vector3.ZERO,3.6,0.0):
+					for j in range(-5,6):
+						box(gate,Vector3(j*0.37,2,0),Vector3(0.1,4,0.1),0x776754)
+					for j in [0.7,1.85,2.9]:
+						box(gate,Vector3(0,j,0),Vector3(4.6,0.11,0.14),0x493b35)
 			if mark=="T":
 				for j in 3:
 					var hoop := TorusMesh.new()
@@ -364,9 +373,10 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 				glow_at(p+Vector3.UP,ICE,6,6)
 			if mark=="O":
 				relic=anchor(p+Vector3(-1.42,0,-1.42))
-				cylinder(relic,Vector3.UP*0.55,0.34,0.23,1.10,0x424054)
-				for height in [0.11,0.92,1.07]:
-					cylinder(relic,Vector3.UP*height,0.32,0.32,0.037,GOLD)
+				if not prop_model("prop_pedestal",relic,Vector3.ZERO,1.12,0.4):
+					cylinder(relic,Vector3.UP*0.55,0.34,0.23,1.10,0x424054)
+					for height in [0.11,0.92,1.07]:
+						cylinder(relic,Vector3.UP*height,0.32,0.32,0.037,GOLD)
 				var hue:int=[0xffae35,0x91dcff,0x67ffe1,0xeb7771,0x90b2ff,0xd591ff][(depth-1)%6]
 				for j in 2:
 					var wheel:=TorusMesh.new()
@@ -598,11 +608,15 @@ func town_district(mark:String,p:Vector3,x:int,y:int):
 		play_pose(bram,"Idle")
 		people["G"]=bram
 	elif mark=="N":
-		# Bell-Ringer's Row: hanging bronze handbells & frost lanterns
+		# Bell-Ringer's Row: hanging bronze handbells, frost lanterns & Widow Martha
 		for i in 5:
 			var q:=p+Vector3((i-2)*0.75,3.05,0)
 			cylinder(self,q,0.015,0.015,0.65,0x6e4b32)
 			cylinder(self,q+Vector3.DOWN*0.42,0.14,0.08,0.22,GOLD)
+		var martha:=model("npc_martha",p+out*1.45)
+		martha.look_at(p,Vector3.UP,true)
+		play_pose(martha,"Idle")
+		people["N"]=martha
 		glow_at(p+Vector3.UP*2.2,0xa8e0ff,1.8,4.2)
 	elif mark=="W":
 		# Frozen Canal: dark reflective ice water channel & stone balustrade
@@ -712,7 +726,7 @@ func creature(kind:int,level:int)->Node3D:
 	if kind==0 and level==20:
 		key="kobold_king"
 	elif kind==7:
-		key=["fighter","wizard","alyssa","orinda","regis","alley_rogue"][clampi(hero_index,0,5)]
+		key=["fighter","wizard","alyssa","orinda","regis","alley_rogue","hero_barbarian","hero_bell_knight","hero_ranger","hero_psion","hero_bard"][clampi(hero_index,0,10)]
 	elif kind>=19:
 		key=["urban_cutpurse","urban_footpad","urban_watchman","urban_cultist"][(kind-19)%4]
 	else:
@@ -806,6 +820,9 @@ func masonry(key:int)->StandardMaterial3D:
 	return mat
 
 func mirror(p:Vector3):
+	if prop_model("prop_mirror",self,p,2.35,0.75):
+		glow_at(p+Vector3.UP*1.75,ICE,1.6,3.8)
+		return
 	var disc:=anchor(p+Vector3.UP*1.91)
 	disc.rotation.y=2.3
 	for j in 2:
@@ -905,12 +922,13 @@ func story_place(p:Vector3,mark:String,d:int,facts:Dictionary):
 	if mark=="Q":
 		var post:=anchor(p+Vector3(0.52,0,-1.41))
 		post.rotation.y=-0.75
-		box(post,Vector3.UP*0.86,Vector3(0.105,1.72,0.105),0x845233)
-		box(post,Vector3.UP*1.48,Vector3(1,0.8,0.096),0x553522)
-		box(post,Vector3(0,1.49,0.061),Vector3(0.71,0.68,0.022),0xf2d79e)
-		for i in 6:
-			box(post,Vector3(0,1.29+i*0.078,0.081),Vector3(0.34+0.16*sin(i),0.016,0.008),0x542e1c)
-		cylinder(post,Vector3(0,1.77,0.104),0.076,0.076,0.04,0xb22523).rotation.x=PI/2
+		if not prop_model("prop_notice_board",post,Vector3.ZERO,1.88,0.0):
+			box(post,Vector3.UP*0.86,Vector3(0.105,1.72,0.105),0x845233)
+			box(post,Vector3.UP*1.48,Vector3(1,0.8,0.096),0x553522)
+			box(post,Vector3(0,1.49,0.061),Vector3(0.71,0.68,0.022),0xf2d79e)
+			for i in 6:
+				box(post,Vector3(0,1.29+i*0.078,0.081),Vector3(0.34+0.16*sin(i),0.016,0.008),0x542e1c)
+			cylinder(post,Vector3(0,1.77,0.104),0.076,0.076,0.04,0xb22523).rotation.x=PI/2
 		glow_at(post.position+Vector3.UP*2,0xffca81,1.2,3.3)
 		return
 	witness=p+Vector3(0,0,-1.52)

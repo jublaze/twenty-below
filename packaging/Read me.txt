@@ -1,28 +1,30 @@
-TWENTY BELOW    |    Windows x64    |    2.0 Bells & Cobblestones
+TWENTY BELOW    |    Windows x64    |    3.0 Complete True20 Edition
 
 Extract the entire folder. Start Twenty Below.exe. No installation, Rust toolchain or network connection is needed for play.
 
-CHARACTER CREATION
-Pick an empty slot, choose one of six True20 Role-Paths (Fighter, Defender, Wizard, Cleric, Thief, or Assassin), pick a Background (Human, Haffin, Dvegar, Alfar, Gnodar, or Orig'kar), and cycle through eight hero looks. Spend six ability points (or click the Path Spread button and adjust), pick a bonus feat, trained skill, and your Virtue / Vice Nature, then enter Hearthcross.
+CHARACTER CREATION — 11 TRUE20 ROLE-PATHS
+Pick an empty slot, choose one of eleven True20 Fantasy Role-Paths across Warrior, Adept, Expert, and official multiclass hybrids:
+- Fighter, Defender, Frost-Reaver (Barbarian), Bell-Knight (Paladin), Frost-Strider (Ranger)
+- Wizard, Cleric, Mind-Seer (Psion)
+- Bell-Skald (Bard), Thief, Assassin
 
-HEARTHCROSS — THE SOCIAL TOWN
-Hearthcross is now a full 13x11 winter town: visit Hugh at the Lantern Inn, Elin at the Shrine of the Thaw, Garrick at Kindling & Co., Maren at the Counting Vault, Hal in Market Square, Captain Bram at the Watchpost, Vex in Guild Alley, Bell-Ringer's Row, the Frozen Canal, and the Stronghouse. Use Diplomacy to improve Attitudes (unlocking discounts and favors) and Gather Info to learn what waits on the next floor. Watch the sky and fog warm as each of the twenty bells returns home! Beware curfew in the alleyways after dark.
+Choose a Background (Human, Haffin, Dvegar, Alfar, Gnodar, or Orig'kar), cycle through 11 cohesive 4-head hero looks, optionally enable Ironbell Mode (no Conviction Rewind + harsher deep chill + Ironbell Ribbon), spend your six ability points, and choose your Virtue & Vice Nature. At Levels 5, 10, and 15, the Shrine offers curated branching Milestone choices!
+
+HEARTHCROSS — PERSISTENT SOCIAL TOWN & TOWN THREAT
+Hearthcross is a connected 13x11 winter town: Hugh (Lantern Inn), Elin (Shrine of the Thaw), Garrick (Kindling & Co.), Maren (Counting Vault), Hal (Market Square), Captain Bram (Watchpost), Vex (Guild Alley), Widow Martha (Bell-Ringer's Row), the Frozen Canal, and the Stronghouse. Exposing scams, rescuing trapped watchmen, stopping nighttime muggings, and returning Stronghouse heirlooms lower Town Threat — achieving Safe Curfew unlocks an extra Garrick discount, full Alchemical Belt stock, and an Express Lift Shortcut below Floor 10! Busk with Perform at the Inn or Market Square for silver and Attitude boosts.
 
 YE OLDE FIELD GUIDE
-- Walk: W / S, Up / Down arrows, or 8 / 2 (number row or keypad with Num Lock)
-- Turn: A / D, Left / Right arrows, or 4 / 6
-- Use / Confirm: E, Enter, Space, or 5 (numbers pick menu items)
-- Map: Tab  |  Hero Sheet, Rolls, Codex, Town & Powers: I  |  Bandage: H
+- Walk & Menus: W A S D, Arrow keys, or 8 4 2 6 (Dragon Quest / Final Fantasy cursor navigation)
+- Confirm / Use: E, Enter, Space, or 5 (number keys pick menu items)
+- Corner Minimap Toggle: N  |  Full Parchment Map: Tab (during Duel, Tab switches front target in multi-foe packs!)
+- Hero Sheet, Roll Ledger, Bestiary Stamp Book, Town Attitudes & Powers: I  |  Bandage: H
 - Discovery Book: J  |  Field Power / Talent: F  |  Wait: V  |  Inspect: L
-- Combat: 1 Strike, 2 Special/Power, 3 Maneuvers (Feint/Demoralize/Assess/Trip), 4 Guard/Tradeoffs, 5 Conviction (Improved Roll, Role Core, Instant Recovery), 6 Parley, 7 Retreat, 8 Rewind last turn
-- Lifts: 3 goes down one stop (or to deepest open stop in town); 9 goes up one stop
+- Combat: Strike, Path Signature (Rage / Smite / Psychic Blast / Inspire / Aimed Shot / Fire Blast / Cure / Power Atk / Feint), Tactics & Alchemical Belt (Alchemist's Fire, Antitoxin, Warming Draught, Smoke Bomb), Guard, Conviction, Parley (plus Wild Empathy for Beasts!), Target Switch, Retreat, and Rewind
+- Click the live Die-Roll Ticker bar to toggle full True20 modifier breakdowns!
 - Camera motion: M  |  Pause / Back: Esc or 0  |  Right-click goes back
 - Controller: D-pad moves, A confirms, B goes back, X opens Map, Y opens Hero Sheet, Start pauses
 
-TRUE20 SURVIVAL & CONVICTION
-Watch the live Die-Roll Ticker at the bottom of the screen and open the Roll Ledger (I -> Rolls) to inspect every d20 roll, Toughness save, fatigue check, and critical confirmation. Supernatural powers build cumulative Fatigue strain that resets only after 60 uninterrupted quiet minutes (or Adept's The Talent). Spend Conviction before a key roll (Improved Roll: d20 floor 11) or immediately after a bad turn (Rewind) to cheat winter's grasp.
-
 SAVES
-Each action saves locally under %APPDATA%\Godot\app_userdata\Twenty Below\heroes. Loading a 1.0–1.2 hero keeps an automatic .before-2.0.json backup beside the slot before migrating to 2.0.
+Each action saves locally under %APPDATA%\Godot\app_userdata\Twenty Below\heroes. Loading any 1.0–2.5 hero migrates cleanly without losing progress.
 
-This Windows game is unsigned. The Public edition uses clean jointed miniatures and procedural stonework; the Personal edition adds local 3D models. See licenses/ for third-party notices.
+This Windows game is unsigned. The Public edition uses clean jointed miniatures and procedural stonework; the Personal edition adds 80 bespoke 3D models. See licenses/ for third-party notices.

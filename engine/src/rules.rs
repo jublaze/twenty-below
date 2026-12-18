@@ -767,6 +767,27 @@ pub fn roster(level: i32, depth: i32) -> Vec<usize> {
         .collect()
 }
 
+/// Structured initiative & surprise round state for the combat HUD.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct InitiativeInfo {
+    pub hero_roll: i32,
+    pub foe_roll: i32,
+    pub surprise: String, // "hero", "foe", or "none"
+    pub note: String,
+}
+
+impl Default for InitiativeInfo {
+    fn default() -> Self {
+        Self {
+            hero_roll: 0,
+            foe_roll: 0,
+            surprise: "none".into(),
+            note: String::new(),
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Foe {
@@ -790,6 +811,8 @@ pub struct Foe {
     pub fatigued: i32,
     pub assessed: bool,
     pub nonlethal_only: bool,
+    pub boss_phase: u8,
+    pub fascinated: bool,
 }
 
 impl Default for Foe {
@@ -861,11 +884,25 @@ impl Foe {
             fatigued: 0,
             assessed: false,
             nonlethal_only: kind == 21,
+            boss_phase: if keeper && matches!(level, 5 | 10 | 15 | 20) { 1 } else { 0 },
+            fascinated: false,
         }
     }
 
     pub fn spec(&self) -> &'static SpeciesSpec {
         &SPECIES[self.kind.min(SPECIES.len() - 1)]
+    }
+
+    pub fn is_beast(&self) -> bool {
+        matches!(self.kind, 15 | 16 | 18)
+    }
+
+    pub fn is_undead(&self) -> bool {
+        matches!(self.kind, 8 | 12 | 17)
+    }
+
+    pub fn is_milestone_boss(&self) -> bool {
+        self.keeper && matches!(self.level, 5 | 10 | 15 | 20)
     }
 
     pub fn effective_defense(&self, flat_footed_override: bool) -> i32 {
@@ -878,7 +915,7 @@ impl Foe {
         } else {
             0
         };
-        (self.defense - self.track.penalty() - dodge_loss - if self.shaken { 2 } else { 0 }).max(5)
+        (self.defense - self.track.penalty() - dodge_loss - if self.shaken { 2 } else { 0 } - if self.fascinated { 2 } else { 0 }).max(5)
     }
 
     pub fn effective_attack(&self) -> i32 {

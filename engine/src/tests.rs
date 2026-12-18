@@ -773,3 +773,137 @@ fn all_six_paths_advance_and_preserve_v3_migration() {
     fs::remove_file(backup).unwrap();
     fs::remove_file(file.0).unwrap();
 }
+
+#[test]
+fn three_zero_eleven_paths_milestones_and_class_signatures() {
+    // 1. All 11 paths advance cleanly 1 -> 20 including Lv 5/10/15 milestone forks!
+    for path in paths::ALL_PATHS {
+        let mut g = Game::new_path("Vanguard".into(), path, path.default_look(), 77);
+        assert!(g.valid(), "path {:?} look {} must be valid", path, g.look);
+        g.bells = 20;
+        g.pos = find(g.map(), 'H');
+        g.apply("use");
+        for next_lv in 2..=20 {
+            g.hero.hunts = 10;
+            let cmd = if next_lv == 10 { "advance 1" } else { "advance" };
+            let msg = g.apply(cmd);
+            assert!(msg.contains(&format!("Level {next_lv}")), "{path:?} lv {next_lv}: {msg}");
+            assert_eq!(g.level, next_lv);
+        }
+        assert_eq!(g.hero.milestone_picks.len(), 1);
+        assert_eq!(g.hero.milestone_picks[0].0, 10);
+    }
+
+    // 2. Frost-Reaver Rage boosts Attack/Damage/Will & lowers Defense
+    let mut barb = Game::new_path("Skaal".into(), PathId::Barbarian, 6, 13);
+    let atk0 = barb.attack();
+    let def0 = barb.defence();
+    let will0 = barb.will();
+    barb.begin_duel(Foe::spawn(2, 2, false), vec![]);
+    let rmsg = barb.apply("rage");
+    assert!(rmsg.contains("RAGE"));
+    assert!(barb.attack() >= atk0 + 2);
+    assert_eq!(barb.defence(), def0 - 2);
+    assert!(barb.will() >= will0 + 2);
+
+    // 3. Bell-Knight Smite Opponent & Frost-Strider Wild Empathy Beast Parley
+    let mut bk = Game::new_path("Rowan".into(), PathId::BellKnight, 7, 15);
+    bk.level = 8;
+    bk.begin_duel(Foe::spawn(8, 5, false), vec![]);
+    assert!(bk.apply("smite").contains("Smite Opponent primed"));
+    assert!(bk.hero.smite_primed);
+
+    let mut rngr = Game::new_path("Lira".into(), PathId::Ranger, 8, 17);
+    rngr.begin_duel(Foe::spawn(16, 2, false), vec![]); // Rime wolf (Beast!)
+    rngr.queue_rolls(&[20, 20]);
+    let emsg = rngr.apply("parley empathy");
+    assert!(emsg.contains("Attitude") || emsg.contains("bloodshed") || emsg.contains("hesitates"), "{emsg}");
+
+    // 4. Mind-Seer Canny Dodge (WIS -> Defense) & Widened AoE Psychic Blast across a 2-foe pack!
+    let mut psi = Game::new_path("Lyra".into(), PathId::Psion, 9, 19);
+    psi.level = 12;
+    let unarmored_def = psi.defence();
+    assert!(unarmored_def >= 10 + psi.combat_base() + psi.scores()[1] + psi.scores()[4]);
+    psi.begin_duel(Foe::spawn(0, 4, false), vec![Foe::spawn(0, 3, false)]);
+    assert_eq!(psi.foes.len(), 1);
+    // Switch target freely without spending a turn!
+    let turn_before = psi.turn;
+    assert!(psi.apply("target_next").contains("Targeting"));
+    assert_eq!(psi.turn, turn_before);
+    // Widened Psychic Blast splashes onto flanker!
+    psi.queue_rolls(&[18, 2, 2, 2, 2]);
+    let bmsg = psi.apply("cast psychic_blast");
+    assert!(bmsg.contains("Psychic Blast") || bmsg.contains("falls"), "{bmsg}");
+
+    // 5. Bell-Skald Inspire & Perform Busking in Market Square
+    let mut bard = Game::new_path("Fenn".into(), PathId::Bard, 10, 21);
+    bard.pos = find(bard.map(), 'M');
+    bard.queue_rolls(&[18]);
+    let busk = bard.resident_talk("perform");
+    assert!(busk.contains("silver"), "{busk}");
+    bard.begin_duel(Foe::spawn(1, 2, false), vec![]);
+    bard.queue_rolls(&[18]);
+    let imsg = bard.apply("inspire");
+    assert!(imsg.contains("ballad") && bard.hero.inspire_bonus >= 1);
+}
+
+#[test]
+fn three_zero_consumables_boss_phases_ironbell_and_audit_report() {
+    // 1. Alchemist's Fire halts Troll regrowth & Smoke Bomb guarantees clean getaway
+    let mut g = Game::new_path("Tor".into(), PathId::Fighter, 0, 33);
+    g.arrive(5);
+    g.hero.consumables.alchemists_fire = 1;
+    g.hero.consumables.smoke_bomb = 1;
+    g.begin_duel(Foe::spawn(5, 5, true), vec![]);
+    g.queue_rolls(&[18, 18, 18, 1]);
+    let fmsg = g.apply("use alchemists_fire");
+    assert!(fmsg.contains("Alchemist's Fire"));
+    assert_eq!(g.foe.as_ref().unwrap().burning, 1); // Ticked down once during enemy_turn
+    let smsg = g.apply("use smoke_bomb");
+    assert!(smsg.contains("Smoke Bomb"));
+    assert!(g.foe.is_none());
+
+    // 2. Floor 20 Crowned Kobold King triggers Phase 2 Royal Guard Summon on Wound!
+    let mut k = Game::new_path("Aegis".into(), PathId::Fighter, 0, 44);
+    k.level = 20;
+    k.weapon = 4;
+    k.arrive(20);
+    let mut king = Foe::spawn(0, 20, true);
+    assert_eq!(king.boss_phase, 1);
+    king.track.wounds = 1;
+    k.begin_duel(king, vec![]);
+    k.queue_rolls(&[20, 20, 15, 1]); // Hit & hurt king, triggering Phase 2 check!
+    let kmsg = k.apply("attack");
+    assert!(kmsg.contains("PHASE 2") || kmsg.contains("PHASE 3") || !k.foes.is_empty(), "{kmsg}");
+
+    // 3. Ironbell Mode disables Conviction Rewind & increases deep chill!
+    let mut ib = Game::new_path("Grim".into(), PathId::Barbarian, 6, 55);
+    ib.hero.ironbell = true;
+    ib.arrive(4);
+    let normal_chill = {
+        let mut norm = Game::new_path("Mild".into(), PathId::Barbarian, 6, 55);
+        norm.arrive(4);
+        norm.chill()
+    };
+    assert_eq!(ib.chill(), normal_chill + 1);
+    ib.apply("forward");
+    let rw = ib.apply("conviction rewind");
+    assert!(rw.contains("Ironbell"));
+
+    // 4. Town Peace unlocks Express Shortcut below Floor 10!
+    let mut peace = Game::new_path("Warden".into(), PathId::BellKnight, 7, 66);
+    peace.arrive(12);
+    peace.pos = find(peace.map(), 'L');
+    assert!(!peace.express()); // Threat 6 -> no express on Floor 12
+    peace.hero.town_threat = 2;
+    assert!(peace.express()); // Town Peace -> Express Lift unlocked below Floor 10!
+
+    // 5. Algorithmic Utility Audit markdown report builds cleanly with all 3 tiers!
+    let md = paths::format_utility_audit_md();
+    assert!(md.contains("High Utility"));
+    assert!(md.contains("Active Utility"));
+    assert!(md.contains("Does Not Shine"));
+    assert!(md.contains("Perform"));
+    assert!(md.contains("Psychic Blast"));
+    assert!(md.contains("Vehicular Combat"));
+}

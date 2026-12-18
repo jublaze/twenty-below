@@ -27,15 +27,24 @@ var vice_idx := 6
 var abilities:=[2,2,1,0,1,0]
 var birth_feat:=0
 var birth_skill:=0
+var ironbell_mode:=false
+var minimap_on:=true
+var show_roll_detail:=false
+var target_ring:Node3D
 var paintings:ImageTexture
 const ATTRS=["Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"]
-const PATH_LIST=["fighter","defender","wizard","cleric","thief","assassin"]
-const PATH_NAMES=["Fighter","Defender","Wizard","Cleric","Thief","Assassin"]
+const PATH_LIST=["fighter","defender","barbarian","bell_knight","ranger","wizard","cleric","psion","bard","thief","assassin"]
+const PATH_NAMES=["Fighter","Defender","Frost-Reaver","Bell-Knight","Frost-Strider","Wizard","Cleric","Mind-Seer","Bell-Skald","Thief","Assassin"]
 const PATH_DESC={
 	"fighter":"Warrior • Blades, Cleave, Power Attack & Determination",
 	"defender":"Warrior • Heavy armor, counterattacks & Indomitable",
-	"wizard":"Adept (INT) • Fire Shaping, Elemental Blast, Light & The Talent",
+	"barbarian":"Warrior (Barbarian) • Greataxe Rage, Endurance & Great Cleave",
+	"bell_knight":"Warrior/Adept (Paladin) • Smite Opponent, Cure & Bell-Vows",
+	"ranger":"Warrior/Adept (Ranger) • Longbow precision, Wild Empathy & Ranged Pin",
+	"wizard":"Adept (INT) • AoE Fire/Cold Shaping, Elemental Blast & The Talent",
 	"cleric":"Adept (WIS) • Cure, Ward, Truth-Reading & town diplomacy",
+	"psion":"Adept (CHA, Psion) • Psychic Blast AoE, Canny Dodge & Dominate",
+	"bard":"Expert/Adept (Bard) • Battle-Lute Inspire, Fascinate & Perform",
 	"thief":"Expert • Traps, locks, Stealth, Diplomacy & Expertise",
 	"assassin":"Expert • Sneak Attack, Assessment, Intimidate & Expertise"
 }
@@ -49,15 +58,20 @@ func preset():
 	var spreads:Dictionary={
 		"fighter":[2,2,1,0,1,0],
 		"defender":[1,1,2,0,1,1],
+		"barbarian":[2,1,3,0,0,0],
+		"bell_knight":[1,1,1,0,2,1],
+		"ranger":[0,3,1,0,2,0],
 		"wizard":[0,1,1,2,2,0],
 		"cleric":[0,0,1,1,2,2],
+		"psion":[0,1,0,0,2,3],
+		"bard":[0,1,0,1,1,3],
 		"thief":[0,2,0,1,1,2],
 		"assassin":[1,2,0,1,1,1]
 	}
 	abilities=spreads.get(path_id,[2,2,1,0,1,0]).duplicate()
 
 func draft_csv()->String:
-	return ",".join(abilities+[birth_feat,birth_skill,bg_idx,virtue_idx,vice_idx])
+	return ",".join(abilities+[birth_feat,birth_skill,bg_idx,virtue_idx,vice_idx,1 if ironbell_mode else 0])
 
 func points_left()->int:
 	return 6-abilities.reduce(func(acc,v):return acc+v,0)
@@ -136,13 +150,13 @@ func resolve_npc_portrait() -> Array:
 		elif "Pip" in sp or p == "pip":
 			key = "pip"; title = sp if sp else "Pip • Lantern-boy"
 		elif "Martha" in sp or state.tile == "N":
-			key = "local4"; title = sp if sp else "Widow Martha • Bell Row"
+			key = "npc_martha"; title = sp if sp else "Widow Martha • Bell Row"
 		else:
-			var pmap := {"inn":"local0","shrine":"local1","shop":"local2","bank":"local3","lift":"local4","crier":"local5"}
+			var pmap := {"inn":"local0","shrine":"local1","shop":"local2","bank":"local3","lift":"local4","crier":"local5","bram":"npc_bram","vex":"npc_vex","martha":"npc_martha"}
 			key = pmap.get(p, "local5")
 			title = sp if sp else HOST.get(state.tile, "Hearthcross Folk")
 	elif state.depth == 0 and (state.menu in ["Inn","Shop","Bank","Shrine","Lift"] or overlay in ["Crier","Rumor","Gossip"]):
-		var tmap := {"I":"local0","H":"local1","P":"local2","A":"local3","S":"local4","M":"local5",".":"local5","G":"npc_bram","Y":"npc_vex","N":"local4"}
+		var tmap := {"I":"local0","H":"local1","P":"local2","A":"local3","S":"local4","M":"local5",".":"local5","G":"npc_bram","Y":"npc_vex","N":"npc_martha"}
 		key = tmap.get(state.tile, "")
 		title = HOST.get(state.tile, "")
 	if key == "": return []
@@ -223,7 +237,7 @@ var nickname := "Ash"
 var calendar := PackedStringArray()
 var sky := WorldEnvironment.new()
 var page := 0
-const PEOPLE = ["fighter","wizard","alyssa","orinda","regis","alley_rogue"]
+const PEOPLE = ["fighter","wizard","alyssa","orinda","regis","alley_rogue","hero_barbarian","hero_bell_knight","hero_ranger","hero_psion","hero_bard"]
 var enemy: Node3D
 var state: Dictionary = {}
 var process_info: Dictionary
@@ -254,7 +268,7 @@ var peal := AudioStreamPlayer.new()
 var args := OS.get_cmdline_user_args()
 
 func _ready():
-	testing = args.has("--smoke") or args.has("--campaign")
+	testing = args.has("--smoke") or args.has("--campaign") or args.has("--soak")
 	capturing = args.has("--capture")
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -318,6 +332,8 @@ func _ready():
 	open_roster()
 	if args.has("--campaign"):
 		await campaign()
+	elif args.has("--soak"):
+		await soak_all_paths()
 	elif testing or capturing:
 		await exercise()
 
@@ -689,18 +705,25 @@ func equip():
 			rim.inner_radius=0.23
 			rim.outer_radius=0.27
 			world.part(sh_node,rim,Vector3.ZERO,0xe7b65d,state.wizard).rotation.z=PI/2
+	var pkey:String=state.sheet.get("path","wizard" if state.wizard else "fighter")
+	var wtier:int=int(state.weapon)
 	var rigged_hand:bool=hand_index>=0 and is_instance_valid(hand_skeleton)
 	if rigged_hand:
+		var use_left:bool = (pkey == "ranger")
+		var bone_name := hand_skeleton.get_bone_name(hand_index)
+		if use_left:
+			for bi in hand_skeleton.get_bone_count():
+				if String(hand_skeleton.get_bone_name(bi)).ends_with("LeftHand"):
+					bone_name = hand_skeleton.get_bone_name(bi)
+					break
 		weapon_mount=BoneAttachment3D.new()
-		weapon_mount.bone_name=hand_skeleton.get_bone_name(hand_index)
+		weapon_mount.bone_name=bone_name
 		hand_skeleton.add_child(weapon_mount)
 		weapon_mount.add_child(weapon)
 		weapon.position=Vector3(0.0,0.075,0.025)
 	else:
 		hero.add_child(weapon)
 		weapon.position=Vector3(-0.32,0.76,0.25)
-	var pkey:String=state.sheet.get("path","wizard" if state.wizard else "fighter")
-	var wtier:int=int(state.weapon)
 	var tip_y:float=0.55
 	if pkey=="wizard":
 		var staff_len:float=1.30+float(wtier)*0.03
@@ -733,6 +756,55 @@ func equip():
 			world.cylinder(weapon,Vector3.UP*0.35,0.025,0.032,0.88,0x78412a)
 			world.part(weapon,SphereMesh.new(),Vector3.UP*0.80,0xffd066,true).scale=Vector3.ONE*0.18
 			weapon.rotation=Vector3(1.48,0.0,0.0) if rigged_hand else Vector3(0.54,0.0,0.0)
+	elif pkey=="barbarian":
+		var axe_len:float=1.12+float(wtier)*0.05
+		var mesh_axe:=world.prop_model("weapon_axe",weapon,Vector3.ZERO,axe_len,0.0)
+		if mesh_axe:
+			mesh_axe.scale.x*=1.12
+			mesh_axe.scale.z*=1.12
+			mesh_axe.position.y=-axe_len*0.28
+			weapon.rotation=Vector3(1.48,0.0,0.0) if rigged_hand else Vector3(0.65,0.0,0.0)
+			tip_y=axe_len*0.68
+		else:
+			world.cylinder(weapon,Vector3.UP*0.42,0.028,0.028,1.08,0x5a3622)
+			world.box(weapon,Vector3(0.10,0.84,0.0),Vector3(0.24,0.26,0.05),0xa4b4c4)
+			weapon.rotation=Vector3(1.48,0.0,0.0) if rigged_hand else Vector3(0.65,0.0,0.0)
+	elif pkey=="ranger":
+		var bow_len:float=1.18+float(wtier)*0.04
+		var mesh_bow:=world.prop_model("weapon_bow",weapon,Vector3.ZERO,bow_len,PI*0.5)
+		if mesh_bow:
+			mesh_bow.position.y=-bow_len*0.50
+			weapon.rotation=Vector3(1.54,0.0,0.0) if rigged_hand else Vector3(0.15,0.0,0.0)
+			tip_y=bow_len*0.35
+		else:
+			world.cylinder(weapon,Vector3.ZERO,0.022,0.022,1.12,0x7a4c2a)
+			weapon.rotation=Vector3(1.54,0.0,0.0) if rigged_hand else Vector3(0.15,0.0,0.0)
+	elif pkey=="psion":
+		var orb_len:float=0.40+float(wtier)*0.02
+		var mesh_orb:=world.prop_model("weapon_orb",weapon,Vector3.ZERO,orb_len,0.0)
+		if mesh_orb:
+			mesh_orb.position.y=-orb_len*0.36
+			weapon.rotation=Vector3.ZERO
+			tip_y=orb_len*0.18
+		else:
+			world.part(weapon,SphereMesh.new(),Vector3.UP*0.12,0xb464ff,true).scale=Vector3.ONE*0.22
+		if DisplayServer.get_name() != "headless":
+			var p_glow := OmniLight3D.new()
+			p_glow.light_color = Color("c984ff")
+			p_glow.light_energy = 1.15
+			p_glow.omni_range = 1.85
+			weapon.add_child(p_glow)
+	elif pkey=="bard":
+		var lute_len:float=0.84+float(wtier)*0.03
+		var mesh_lute:=world.prop_model("weapon_lute",weapon,Vector3.ZERO,lute_len,0.0)
+		if mesh_lute:
+			mesh_lute.position.y=-lute_len*0.56
+			weapon.rotation=Vector3(1.42,0.0,0.0) if rigged_hand else Vector3(0.45,0.0,0.0)
+			tip_y=-lute_len*0.25
+		else:
+			world.part(weapon,SphereMesh.new(),Vector3.DOWN*0.18,0xc48244).scale=Vector3(0.24,0.34,0.14)
+			world.cylinder(weapon,Vector3.UP*0.18,0.022,0.02,0.44,0x5a341c)
+			weapon.rotation=Vector3(1.42,0.0,0.0) if rigged_hand else Vector3(0.45,0.0,0.0)
 	elif pkey in ["thief","assassin"]:
 		var dag_len:float=0.64+float(wtier)*0.04
 		var mesh_dag:=world.prop_model("weapon_dagger",weapon,Vector3.ZERO,dag_len,0.0)
@@ -916,6 +988,11 @@ func control(title: String,cmd: String,parent: Control,special := false):
 	b.add_theme_font_override("font",serif)
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(122,44)
+	if state.get("menu")=="Shop":
+		b.custom_minimum_size = Vector2(122,36)
+		b.add_theme_font_size_override("font_size",15)
+	elif overlay in ["Maneuvers","Conviction","Parley"]:
+		b.custom_minimum_size = Vector2(122,40)
 	if state.get("menu")=="Shop" or overlay in ["Maneuvers","Conviction","Parley"]:b.clip_text=true
 	b.add_theme_font_size_override("font_size",18 if large else 17)
 	b.add_theme_color_override("font_color",GOLD if special else PALE)
@@ -966,7 +1043,7 @@ func sheet(title: String, detail: String, side := false, y := 215, columns := 2)
 	grid.add_theme_constant_override("v_separation",9)
 	grid.z_index=4
 	ui.add_child(grid)
-	label("Bells & Cobblestones     •     2.0 True20" if overlay=="Roster" else ("D-pad Move   A Choose   B Back" if input_style=="controller" else "Arrows / WASD Move    •    Enter / E Choose    •    Esc Back"),Vector2(menu_x,628),menu_width,15,accent)
+	label("Complete True20 Edition     •     v3.0" if overlay=="Roster" else ("D-pad Move   A Choose   B Back" if input_style=="controller" else "Arrows / WASD Move    •    Enter / E Choose    •    Esc Back"),Vector2(menu_x,628),menu_width,15,accent)
 
 func sync_ui():
 	set_view()
@@ -1028,13 +1105,13 @@ func sync_ui():
 		option("Create a replacement","create")
 		option("Back","roster")
 	elif overlay=="Create":
-		sheet("I     Choose thy True20 Path","Background: %s   •   Pick from six role-paths across Warrior, Adept & Expert."%BG_NAMES[bg_idx],true,296)
+		sheet("I     Choose thy True20 Path","Race: %s  •  11 True20 Role-Paths across Warrior, Adept & Expert."%BG_NAMES[bg_idx],true,276,3)
 		edit=LineEdit.new()
 		edit.max_length=16
 		edit.placeholder_text="Adventurer name"
-		edit.position=Vector2(menu_x,226)
-		edit.size=Vector2(menu_width,48)
-		edit.add_theme_font_size_override("font_size",21)
+		edit.position=Vector2(menu_x,214)
+		edit.size=Vector2(menu_width,44)
+		edit.add_theme_font_size_override("font_size",20)
 		edit.text=nickname
 		edit.text_changed.connect(func(s): nickname=s)
 		edit.text_submitted.connect(func(_s): edit.release_focus())
@@ -1043,11 +1120,12 @@ func sync_ui():
 		for i in PATH_LIST.size():
 			var pid:String=PATH_LIST[i]
 			option(("✓ " if pid==path_id else "")+PATH_NAMES[i],pid,pid==path_id)
+		option("Ironbell: "+("ON" if ironbell_mode else "OFF"),"toggle_ironbell",ironbell_mode)
 		option("Race: "+BG_NAMES[bg_idx]+" ›","nextbg")
 		option("Next look ›","nextlook")
-		option("Back","roster")
 		option("Assign abilities ›","origins",true)
-		label(PATH_DESC.get(path_id,""),Vector2(menu_x,578),menu_width,16,GOLD)
+		option("Back","roster")
+		label(PATH_DESC.get(path_id,""),Vector2(menu_x,578),menu_width,15,GOLD)
 	elif overlay=="Confirm":
 		sheet("Replace this adventurer?",saves[slot-1]+"\nThe old journey will be lost.",true,263)
 		option("Keep save","roster")
@@ -1310,7 +1388,12 @@ func hud():
 		if not recent_rolls.is_empty():
 			var lr:Dictionary=recent_rolls[0]
 			var rtxt:String="%s: d20(%d)%+d=%d vs %d • %s"%[lr.label,int(lr.die),int(lr.modifier),int(lr.total),int(lr.dc),lr.outcome]
-			tag_label(rtxt,Vector2(355,600),570,14,Color("9ce2be") if lr.success else Color("ffb089"),true)
+			if show_roll_detail and lr.get("breakdown","")!="":
+				rtxt+="  [%s]"%lr.breakdown
+			tag_label(rtxt,Vector2(305,598),670,14,Color("9ce2be") if lr.success else Color("ffb089"),true)
+			touch(Vector2(340,594),Vector2(600,26),"toggle_roll_detail","Click to toggle True20 roll modifier breakdown",true)
+		if minimap_on and not state.journey.lost:
+			draw_minimap()
 		if state.depth>0:
 			if state.journey.omen or state.journey.guard:
 				tag_label("Foe Exposed" if state.journey.omen else "Braced",Vector2(26,103),210,17,GOLD)
@@ -1318,8 +1401,10 @@ func hud():
 			tag_label(chill,Vector2(952,611),299,16,COOL,true)
 		else:
 			var hr:=int(state.minutes/60.0)%24
-			var time_tag:String="Day %d • %02d:%02d%s"%[int(state.minutes/1440.0)+1,hr,int(state.minutes)%60," (Night)" if hr<6 or hr>=20 else ""]
-			tag_label(time_tag,Vector2(942,611),312,15,GOLD,true)
+			var thr:int=int(state.sheet.get("town_threat",6))
+			var peace:bool=bool(state.sheet.get("town_peace",false))
+			var time_tag:String="Day %d • %02d:%02d%s • %s"%[int(state.minutes/1440.0)+1,hr,int(state.minutes)%60," (Night)" if hr<6 or hr>=20 else "","Safe Curfew" if peace else "Threat %d"%thr]
+			tag_label(time_tag,Vector2(890,611),370,14,Color("9ce2be") if peace else GOLD,true)
 		if bulletin:
 			var plaque:=tag_label(bulletin,Vector2(148,561),984,21,LIGHT,true)
 			plaque.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1345,29 +1430,77 @@ func hud():
 		art(cmd,x+8,25,34,34,LIGHT)
 		touch(Vector2(x,15),Vector2(50,54),cmd,["Map  [Tab]","Hero  [I]","Menu  [Esc]"][i])
 
+func draw_minimap():
+	var rows:Array=state.get("map",[])
+	if rows.is_empty():return
+	var h:int=rows.size()
+	var w:int=rows[0].length()
+	var cell:int=10 if h<=13 else 8
+	var bw:int=w*cell+16
+	var bh:int=h*cell+24
+	var ox:int=1280-bw-18
+	var oy:int=86
+	panel(Vector2(ox,oy),Vector2(bw,bh),Color("09141fcc"))
+	label("M I N I M A P   [N]",Vector2(ox+6,oy+1),bw-12,11,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	touch(Vector2(ox,oy),Vector2(bw,bh),"toggle_minimap","Toggle corner minimap [N]",true)
+	for y in h:
+		for x in w:
+			if state.depth>0 and not state.floor.seen.has([float(x),float(y)]):continue
+			var m:String=rows[y][x]
+			if m=="#":continue
+			var col:=Color("5f7488aa")
+			if x==state.x and y==state.y:col=Color("ffcf5c")
+			elif m=="B" and state.bells<state.depth:col=Color("ffe484")
+			elif m=="K" and not state.floor.cleared:col=Color("e8544c")
+			elif m in ["U","F","I","H"]:col=Color("66d4b8")
+			elif m in ["S","L","P","A","G","Y","V","N","W"]:col=Color("9ec5e6")
+			panel(Vector2(ox+8+x*cell,oy+19+y*cell),Vector2(cell-1,cell-1),col)
+
 func duel_hud():
 	var fc:int=int(state.get("foe_count",1))
-	var foe_head:String="%s   ·   Lv %d"%[state.foe.name,state.foe.level]+("   (%d foes)"%fc if fc>1 else "")
-	tag_label(foe_head,Vector2(260,14),760,25,LIGHT,true)
+	var bphase:int=int(state.get("boss_phase",0))
+	var foe_head:String="%s   ·   Lv %d"%[state.foe.name,state.foe.level]+("   ★ PHASE %d"%bphase if bphase>=2 else "")+("   (%d foes)"%fc if fc>1 else "")
+	tag_label(foe_head,Vector2(220,12),840,24,Color("ffda78") if bphase>=2 else LIGHT,true)
 	var wounds:Dictionary=state.foe.track
 	var line:="Defense %d  •  %d hurt  •  %d wounds  •  %s"%[state.foe.defense,wounds.hurt,wounds.wounds,String(state.foe.get("attitude","hostile")).capitalize()]
 	if state.foe.get("flat_footed",false):line+="  •  Flat-Footed"
 	if state.foe.get("shaken",false):line+="  •  Shaken"
-	if int(state.foe.rounds)%3==2:
+	if state.foe.get("fascinated",false):line+="  •  Fascinated"
+	var init_info:Dictionary=state.get("initiative",{})
+	if int(state.foe.rounds)==0 and init_info.get("note","")!="":
+		var surp:String=String(init_info.get("surprise","none"))
+		var scol:Color=Color("7df2b8") if surp=="hero" else (Color("ff8468") if surp=="foe" else COOL)
+		tag_label("⚔  "+String(init_info.note),Vector2(260,80),760,15,scol,true)
+	elif int(state.foe.rounds)%3==2:
 		var threats:=["Cutpurse","Cutpurse","Crush","Cutpurse","Captivating Song","Regrowth (Fire stops)","Crush","Dread","Paralysis","Uncanny Crush","Crush","Crush","Dominating Gaze","Frostfire","Frost Breath","Gnaw","Crush","Dread","Venom","Alley Ambush","Alley Ambush","Watch Halt","Dread"]
 		var kidx:int=clampi(int(state.foe.kind),0,threats.size()-1)
 		var warn:String="Crown-Bell Toll!" if (int(state.foe.kind)==0 and int(state.foe.level)==20) else threats[kidx]+"!"
-		tag_label("⚠  "+warn+"  Guard or counter!",Vector2(300,82),680,16,Color("ff9e68"),true)
-	tag_label(line,Vector2(240,49),800,16,GOLD,true)
+		tag_label("⚠  "+warn+"  Guard or counter!",Vector2(300,80),680,16,Color("ff9e68"),true)
+	tag_label(line,Vector2(240,46),800,16,GOLD,true)
 	art("rail",490,104,300,18)
 	var strain:int=int(state.sheet.get("strain",0))
-	tag_label("Fatigue %d/4  •  Strain +%d  •  Conviction %d  •  Heat %d"%[state.fatigue,strain,state.conviction,state.heat],Vector2(22,98),460,15,LIGHT)
+	var status_extra:String=""
+	if int(state.sheet.get("raging",0))>0:status_extra+="  •  RAGE(%d)"%int(state.sheet.raging)
+	if int(state.sheet.get("inspire",0))>0:status_extra+="  •  INSPIRE(+%d)"%int(state.sheet.inspire)
+	if bool(state.sheet.get("smite",false)):status_extra+="  •  SMITE"
+	tag_label("Fatigue %d/4  •  Strain +%d  •  Conv %d  •  Heat %d%s"%[state.fatigue,strain,state.conviction,state.heat,status_extra],Vector2(22,98),560,14,LIGHT)
+	if fc>1:
+		var flist:Array=state.get("foes_list",[])
+		var fl_txt:String="Pack: "
+		for fi in flist.size():
+			var fe:Dictionary=flist[fi]
+			fl_txt+=("[★%s]" if fe.active else " %s")%fe.name
+		tag_label(fl_txt+"  (Tab switch)",Vector2(760,98),500,13,GOLD,false)
 	var recent_rolls:Array=state.sheet.get("rolls",[])
 	if not recent_rolls.is_empty():
 		var lr:Dictionary=recent_rolls[0]
-		tag_label("%s: d20(%d)%+d=%d vs %d • %s"%[lr.label,int(lr.die),int(lr.modifier),int(lr.total),int(lr.dc),lr.outcome],Vector2(240,530),800,15,Color("9ce2be") if lr.success else Color("ffb089"),true)
+		var rtxt:String="%s: d20(%d)%+d=%d vs %d • %s"%[lr.label,int(lr.die),int(lr.modifier),int(lr.total),int(lr.dc),lr.outcome]
+		if show_roll_detail and lr.get("breakdown","")!="":
+			rtxt+="  [%s]"%lr.breakdown
+		tag_label(rtxt,Vector2(180,524),920,14,Color("9ce2be") if lr.success else Color("ffb089"),true)
+		touch(Vector2(260,520),Vector2(760,24),"toggle_roll_detail","Click to toggle roll modifier breakdown",true)
 	var quip:String=state.msg
-	if state.msg.begins_with("The warden") or state.msg.begins_with("Boots on") or state.msg.begins_with("An outcast"):
+	if state.msg.begins_with("The warden") or state.msg.begins_with("Boots on") or state.msg.begins_with("An outcast") or state.msg.begins_with("Echoing"):
 		var quips:=["He hath sharp claws and a fine opinion of himself.","Thy purse has caught his eye.","His knuckles have met many a nose.","His beard is older than thy town.","She knows a song that makes teeth itch.","He grows back. Fire stops that.","He hath mistaken thee for lunch.","Thou lookest oddly familiar.","He sniffs. Thou smellest alive.","Mind the horns. Never flat-footed.","His left boot is a former inn.","Thou art roughly the size of his breakfast.","She begs thee to stay for a bite.","The fire here eats warmth.","Ye olde dragon. Ye tiny hero.","It smelleth thy lunch.","That howl needs no reply.","All bones. No manners.","Eight feet. Not a single boot.","'Half thy silver, delver!'","A cudgel swings out of the fog.","'Halt in the name of the Watch!'","'Let the twenty bells ring forever!'"]
 		quip=quips[clampi(int(state.foe.kind),0,quips.size()-1)]
 		if int(state.foe.kind)==0 and int(state.foe.level)==20:quip="The crowned little king bows. At last, a guest."
@@ -1387,20 +1520,35 @@ func duel_hud():
 	grid.add_theme_constant_override("v_separation",8)
 	grid.z_index=4
 	ui.add_child(grid)
-	var path_move_name:String={"wizard":"Fire Blast","cleric":"Cure / Power","fighter":"Power Atk","defender":"Power Atk","thief":"Feint / Hit","assassin":"Feint / Hit"}.get(state.sheet.get("path","fighter"),"Special")
+	var path_move_name:String={
+		"wizard":"Fire Blast",
+		"cleric":"Cure / Power",
+		"fighter":"Power Atk",
+		"defender":"Power Atk",
+		"barbarian":"Rage Cleave",
+		"bell_knight":"Smite / Cure",
+		"ranger":"Aimed Shot",
+		"psion":"Psychic Blast",
+		"bard":"Inspire Song",
+		"thief":"Feint / Hit",
+		"assassin":"Feint / Hit"
+	}.get(state.sheet.get("path","fighter"),"Special")
 	var btns:Array=[
 		["Strike","attack","Standard True20 weapon strike."],
 		[path_move_name,"power","Signature role-path action."],
-		["Tactics","maneuvers","Tradeoffs, Feint, Demoralize, Assess, Trip & Powers."],
+		["Tactics / Belt","maneuvers","Tradeoffs, Class Moves, Powers & Alchemical Belt."],
 		["Guard","guard","Defend (+4/+6 Dodge) & block specials."],
 		["Conviction","conviction_menu","Role Core Ability, Improved Roll, Rewind & Recovery."],
-		["Parley","parley_menu","Diplomacy, Bluff, Intimidate or Bribe intelligent foes."],
-		["Retreat","retreat","Disengage and step back from the duel."]
+		["Parley","parley_menu","Diplomacy, Bluff, Intimidate, Bribe or Wild Empathy."],
+		["Target ›" if fc>1 else "Retreat","target_next" if fc>1 else "retreat","Switch front foe [Tab]." if fc>1 else "Disengage and step back from the duel."]
 	]
 	for b in btns:
 		control(b[0],b[1],grid,b[1]=="power" and state.power)
 		key_buttons[-1].tooltip_text=b[2]
-	if state.get("can_rewind",false):
+	if fc>1:
+		control("Retreat","retreat",grid,false)
+		key_buttons[-1].tooltip_text="Disengage and step back from the duel."
+	elif state.get("can_rewind",false):
 		control("Rewind (1 Conv)","conviction rewind",grid,true)
 		key_buttons[-1].tooltip_text="Spend 1 Conviction to rewind the last turn."
 	else:
@@ -1408,7 +1556,16 @@ func duel_hud():
 		key_buttons[-1].tooltip_text="Inspect True20 stats, Roll Ledger & Bestiary."
 
 func maneuvers_page():
-	sheet("Combat Tactics","Tradeoffs, maneuvers & combat powers.",true,210,2)
+	var sh:Dictionary=state.sheet
+	var pkey:String=sh.get("path","fighter")
+	var belt:Dictionary=sh.get("consumables",{})
+	sheet("Combat Tactics & Belt","Tradeoffs, class maneuvers, powers & alchemical belt.",true,202,2)
+	if pkey=="barbarian":option("Rage! (Battle Fury)","rage",true)
+	elif pkey=="bell_knight":option("Smite Opponent","smite",true)
+	elif pkey=="bard":
+		option("Inspire Song (+Atk/Dmg)","inspire",true)
+		option("Fascinate (Perform)","maneuver fascinate",true)
+	elif pkey=="ranger":option("Ranged Pin (Stun)","maneuver pin",true)
 	option("Power Atk (−Atk/+Dmg)","power_attack",true)
 	option("Defensive (−2/+2 Def)","defensive")
 	option("All-Out (+2/−2 Def)","all_out")
@@ -1417,9 +1574,16 @@ func maneuvers_page():
 	option("Demoralize (Shaken)","maneuver demoralize")
 	option("Assess Foe (Saves)","maneuver assess")
 	option("Trip (Prone)","maneuver trip")
-	for p in state.sheet.get("powers",[]):
-		if p.combat:
-			option("Cast "+p.name+" (DC %d)"%int(p.fatigue_dc),"cast "+p.id,true)
+	if int(belt.get("alchemists_fire",0))>0:option("Alchemist's Fire (%d)"%int(belt.alchemists_fire),"use alchemists_fire",true)
+	if int(belt.get("warming_draught",0))>0:option("Warming Draught (%d)"%int(belt.warming_draught),"use warming_draught")
+	if int(belt.get("antitoxin",0))>0:option("Antitoxin (%d)"%int(belt.antitoxin),"use antitoxin")
+	if int(belt.get("smoke_bomb",0))>0:option("Smoke Bomb Escape (%d)"%int(belt.smoke_bomb),"use smoke_bomb")
+	var shown_p:=0
+	for p in sh.get("powers",[]):
+		if p.combat and shown_p<6:
+			var aoe_tag:String=" [AoE]" if p.get("aoe",false) else ""
+			option("Cast "+p.name+aoe_tag+" (DC %d)"%int(p.fatigue_dc),"cast "+p.id,true)
+			shown_p+=1
 	option("Back","backui")
 
 func conviction_page():
@@ -1444,8 +1608,10 @@ func conviction_page():
 
 func parley_page():
 	var f:Dictionary=state.foe
-	sheet("Parley  •  "+f.name,"Attitude: %s  •  Rep: %+d\nShift an intelligent foe to Friendly."%[String(f.get("attitude","unfriendly")).capitalize(),int(state.sheet.reputation)],true,230,1)
+	sheet("Parley  •  "+f.name,"Attitude: %s  •  Rep: %+d\nShift an intelligent foe (or Beast via Wild Empathy) to Friendly."%[String(f.get("attitude","unfriendly")).capitalize(),int(state.sheet.reputation)],true,230,1)
 	option("Diplomacy  (Negotiate passage)","parley diplomacy",true)
+	if state.sheet.get("path","")=="ranger":
+		option("Wild Empathy  (Calm Beast / Animal)","parley empathy",true)
 	option("Bluff  (Misdirect / catch off guard)","parley bluff")
 	option("Intimidate  (Break morale)","parley intimidate")
 	option("Offer Bribe  (%d+ silver)"%(6+int(f.level)),"parley bribe")
@@ -1811,10 +1977,19 @@ func service():
 			items=[["Deposit all","deposit"],["Withdraw all","withdraw"],["Withdraw up to 10","ten"]]
 		"Shop":
 			title="Kindling & Co.    /    %d silver"%state.silver
-			detail=("“Thy purse holds mostly purse.”" if "need more" in state.msg else ("“All blades tested. Hence the missing thumb.”" if "Kindling" in state.msg else state.msg))+"\nDamage, Reflex, Will, Toughness, Defense, warmth.\nFine cloaks also grant Charisma."
+			var p_note:String=" • Safe Curfew Discount!" if state.sheet.get("town_peace",false) else ""
+			detail=("“Thy purse holds mostly purse.”" if "need more" in state.msg else ("“All blades tested. Hence the missing thumb.”" if "Kindling" in state.msg else state.msg))+"\nGear, Supplies & Alchemical Belt"+p_note
 			for g in state.sheet.gear:
 				if g.tier<4:items.append(["%s   •   %d s"%[g.next,g.price],g.id])
-			items.append_array([["Food & water ×3   •   3 s","supplies"],["Bandage   •   4 s","bandage"]])
+			items.append_array([
+				["Food & water ×3   •   3 s","supplies"],
+				["Bandage   •   4 s","bandage"],
+				["Alchemist's Fire   •   8 s","alchemists_fire"],
+				["Warming Draught   •   7 s","warming_draught"],
+				["Antitoxin   •   6 s","antitoxin"],
+				["Smoke Bomb   •   8 s","smoke_bomb"],
+				["Thieves' Picks   •   10 s","thieves_picks"]
+			])
 		"Shrine":
 			title="The Thaw    /    Level %d %s"%[state.level,state.sheet.path_name]
 			detail="Bells %d/20   •   Next True20 Unlock: %s\n"%[state.bells,state.sheet.next_unlock]
@@ -1823,9 +1998,16 @@ func service():
 			if state.level<=state.bells and state.level<20 and state.hero.hunts<state.sheet.need:
 				detail+="A bell alone will not do. Slay %d more wanderers."%(state.sheet.need-state.hero.hunts)
 			elif state.level<=state.bells and state.level<20:
-				detail+="Advance to Level %d to unlock %s, raise saves/skills, and restore all injuries."%[int(state.level)+1,state.sheet.next_unlock]
-				y=374
-				items.append(["Advance to Level %d (%s)"%[int(state.level)+1,state.sheet.next_unlock],"advance"])
+				var mfork = state.sheet.get("milestone_fork", null)
+				if mfork is Array and mfork.size()==2:
+					detail+="Milestone Lv %d Fork! Choose thy path:\nA) %s\nB) %s"%[int(state.level)+1,mfork[0].name,mfork[1].name]
+					y=356
+					items.append(["Lv %d A: %s"%[int(state.level)+1,mfork[0].name],"advance 0"])
+					items.append(["Lv %d B: %s"%[int(state.level)+1,mfork[1].name],"advance 1"])
+				else:
+					detail+="Advance to Level %d to unlock %s, raise saves/skills, and restore all injuries."%[int(state.level)+1,state.sheet.next_unlock]
+					y=374
+					items.append(["Advance to Level %d (%s)"%[int(state.level)+1,state.sheet.next_unlock],"advance"])
 			else:detail+=("Mastery achieved." if state.level==20 else "“Bring me a bell. I shall make thee slightly less breakable.”")
 		"Bell":
 			title="Voice %d of twenty"%state.bells
@@ -1865,14 +2047,20 @@ func service():
 			title="You wake at the Lantern"
 		"Dawn":
 			title="The twentieth voice"
-			detail+="\n\n%s    /    %d turns    /    %d rescues\nThe ice in the well cracks. A small brass key floats up.\nSomeone has stamped it with the number 21.\n\nT W E N T Y   B E L O W     •     End of the descent"%[state.name,state.turn,state.falls]
+			var medal:String=String(state.sheet.get("medal","Bronze Thaw-Bringer"))
+			var ib_tag:String="  ★ IRONBELL RIBBON" if bool(state.sheet.get("ironbell",false)) else ""
+			detail+="\n\n%s (%s)  /  %d turns  /  %d rescues\nMedal: %s%s\nThe ice in the well cracks. A small brass key floats up.\nSomeone has stamped it with the number 21.\n\nT W E N T Y   B E L O W   3.0   •   End of the descent"%[state.name,state.sheet.get("path_name","Hero"),state.turn,state.falls,medal,ib_tag]
 			detail+="\n%d lamps lit for those who came home."%state.extra.saved
 			y=498
-	sheet(title,detail,menu=="Return" or (state.depth==0 and menu in ["Inn","Bank","Shop","Shrine","Lift"]),maxi(287,y))
+	var shop_y:int = 224 if menu=="Shop" else maxi(268,y)
+	sheet(title,detail,menu=="Return" or (state.depth==0 and menu in ["Inn","Bank","Shop","Shrine","Lift"]),shop_y)
+	if menu=="Shop":
+		grid.add_theme_constant_override("v_separation",5)
 	for pair in items:option(pair[0],pair[1],keys.is_empty())
 	if state.depth==0 and menu in ["Inn","Bank","Shop","Shrine","Lift"]:
 		option("Diplomacy (Attitude)","talk diplomacy")
 		option("Gather Info (Floor intel)","talk gather")
+		if menu=="Inn":option("Play Song (Perform)","talk perform")
 		option("Any news?","gossip")
 	option("Continue" if menu in ["Dawn","Rescue","Bell","Treasure"] else "Back","close")
 
@@ -1894,7 +2082,7 @@ func depths():
 	if state.bells>10:option("More floors","nextpage")
 	option("Back","backui")
 
-const KEYS={KEY_J:"ledger",KEY_L:"inspect",KEY_V:"wait",KEY_F:"talent",KEY_W:"forward",KEY_UP:"forward",KEY_S:"back",KEY_X:"back",KEY_DOWN:"back",KEY_A:"left",KEY_LEFT:"left",KEY_D:"right",KEY_RIGHT:"right",KEY_E:"use",KEY_ENTER:"use",KEY_KP_ENTER:"use",KEY_SPACE:"use",KEY_TAB:"map",KEY_I:"journal",KEY_M:"motion",KEY_H:"heal",KEY_ESCAPE:"cancel",KEY_BACKSPACE:"cancel"}
+const KEYS={KEY_N:"toggle_minimap",KEY_J:"ledger",KEY_L:"inspect",KEY_V:"wait",KEY_F:"talent",KEY_W:"forward",KEY_UP:"forward",KEY_S:"back",KEY_X:"back",KEY_DOWN:"back",KEY_A:"left",KEY_LEFT:"left",KEY_D:"right",KEY_RIGHT:"right",KEY_E:"use",KEY_ENTER:"use",KEY_KP_ENTER:"use",KEY_SPACE:"use",KEY_TAB:"map",KEY_I:"journal",KEY_M:"motion",KEY_H:"heal",KEY_ESCAPE:"cancel",KEY_BACKSPACE:"cancel"}
 const PAD={JOY_BUTTON_DPAD_LEFT:"left",JOY_BUTTON_DPAD_RIGHT:"right",JOY_BUTTON_DPAD_UP:"forward",JOY_BUTTON_DPAD_DOWN:"back",JOY_BUTTON_A:"use",JOY_BUTTON_B:"cancel",JOY_BUTTON_X:"map",JOY_BUTTON_Y:"journal",JOY_BUTTON_START:"pause"}
 const NUMBERS={8:"forward",4:"left",2:"back",6:"right",5:"use",0:"cancel",9:"upstairs",3:"downstairs"}
 
@@ -1959,6 +2147,9 @@ func _unhandled_input(event:InputEvent):
 		command("close" if overlay=="" and state.get("menu","")!="" else ("pause" if overlay=="" else "backui"))
 		return
 	if overlay!="" or state.get("menu","")!="" or state.get("foe"):
+		if cmd=="map" and overlay=="" and state.get("foe") and int(state.get("foe_count",1))>1:
+			command("target_next")
+			return
 		if cmd in ["forward","back","left","right"] and not keys.is_empty():
 			var jump:=grid.columns if is_instance_valid(grid) and grid.is_inside_tree() else 1
 			if cmd in ["left","right"] or jump>=keys.size():jump=1
@@ -1995,23 +2186,25 @@ func announcement(old:Dictionary,cmd:String)->String:
 	return state.msg
 
 func hero_ready_clip() -> String:
-	# 0=fighter, 1=wizard, 2=alyssa, 3=orinda, 4=regis, 5=alley_rogue
-	var ready := ["082_","062_","072_","052_","082_","072_"]
+	if not state.is_empty() and int(state.get("fatigue",0)) >= 3:
+		return "114_"
+	# 0=fighter, 1=wizard, 2=alyssa, 3=orinda, 4=regis, 5=alley_rogue, 6=barbarian, 7=bell_knight, 8=ranger, 9=psion, 10=bard
+	var ready := ["082_","062_","072_","052_","082_","072_","082_","082_","072_","062_","052_"]
 	return ready[clampi(active_model,0,ready.size()-1)]
 
 func hero_guard_clip() -> String:
-	var guard := ["116_","156_","136_","145_","163_","072_"]
+	var guard := ["116_","156_","136_","145_","163_","072_","116_","116_","136_","156_","145_"]
 	return guard[clampi(active_model,0,guard.size()-1)]
 
 func hero_melee_clip(heavy: bool) -> String:
-	var normal := ["126_","153_","138_","147_","161_","Attack"]
-	var strong := ["125_","153_","138_","147_","160_","Attack"]
+	var normal := ["126_","153_","138_","147_","161_","Attack","126_","126_","138_","153_","147_"]
+	var strong := ["125_","153_","138_","147_","160_","Attack","125_","125_","138_","149_","147_"]
 	var idx := clampi(active_model,0,normal.size()-1)
 	return strong[idx] if heavy else normal[idx]
 
 func hero_cast_clip(support: bool) -> String:
-	var off := ["125_","149_","138_","139_","160_","Attack"]
-	var sup := ["116_","148_","136_","139_","163_","072_"]
+	var off := ["125_","149_","138_","139_","160_","Attack","125_","139_","138_","149_","148_"]
+	var sup := ["116_","148_","136_","139_","163_","072_","116_","139_","136_","148_","139_"]
 	var idx := clampi(active_model,0,off.size()-1)
 	return sup[idx] if support else off[idx]
 
@@ -2155,7 +2348,14 @@ func strike(cmd: String):
 		tween.tween_property(hero,"position",origin,0.31)
 		await get_tree().create_timer(0.21).timeout
 		if not is_cast:
-			play_sound("crit" if is_crit else ("sneak" if is_sneak else "blade"))
+			var p_cur:String=state.sheet.get("path","fighter")
+			if p_cur=="ranger":play_sound("bow")
+			elif p_cur=="bard" and ("inspire" in cmd or "fascinate" in cmd):play_sound("bard")
+			elif is_crit:play_sound("crit")
+			elif is_sneak:play_sound("sneak")
+			else:play_sound("blade")
+		elif state.sheet.get("path","")=="psion":
+			play_sound("psion")
 		if not support_cast:
 			if hit and (not enemy.has_meta("player") or enemy.has_meta("beast")):
 				var reaction:=create_tween()
@@ -2194,6 +2394,11 @@ func strike(cmd: String):
 		await get_tree().create_timer(0.52 if state.phase=="Walk" else 0.36).timeout
 		step_light.light_color = Color("b4ddff")
 		weapon.visible = true
+		if state.phase == "Walk":
+			animate(hero, "111_", false)
+			play_sound("victory")
+			popup(hero_top, "VICTORY!", GOLD, true)
+			await get_tree().create_timer(0.52).timeout
 		animate(hero, ready_pat, true)
 	if state.phase=="Duel" and not state.msg.contains("Stunned"):
 		animate(enemy,"Attack")
@@ -2358,12 +2563,24 @@ func command(cmd: String):
 		"roster":
 			open_roster()
 			return
-		"create","fighter","defender","wizard","cleric","thief","assassin","nextlook","prevlook","nextbg":
+		"toggle_minimap":
+			minimap_on=not minimap_on
+			sync_ui()
+			return
+		"toggle_roll_detail":
+			show_roll_detail=not show_roll_detail
+			sync_ui()
+			return
+		"toggle_ironbell":
+			ironbell_mode=not ironbell_mode
+			preview()
+			return
+		"create","fighter","defender","barbarian","bell_knight","ranger","wizard","cleric","psion","bard","thief","assassin","nextlook","prevlook","nextbg":
 			overlay="Create"
 			if cmd in PATH_LIST:
 				path_id=cmd
-				role_wizard=cmd in ["wizard","cleric"]
-				var default_looks := {"fighter":0,"wizard":1,"assassin":2,"cleric":3,"defender":4,"thief":5}
+				role_wizard=cmd in ["wizard","cleric","psion"]
+				var default_looks := {"fighter":0,"wizard":1,"assassin":2,"cleric":3,"defender":4,"thief":5,"barbarian":6,"bell_knight":7,"ranger":8,"psion":9,"bard":10}
 				choice = default_looks.get(cmd, 0)
 			if cmd=="nextbg":bg_idx=(bg_idx+1)%BG_NAMES.size()
 			if cmd in ["nextlook","prevlook"]:choice=posmod(choice+(1 if cmd=="nextlook" else -1),PEOPLE.size())
@@ -2435,6 +2652,21 @@ func command(cmd: String):
 	elif state.level>old.get("level",state.level) or state.menu=="Dawn":play_sound("vow")
 	elif cmd=="guard":play_sound("block" if state.hero.shield else "guard")
 	elif cmd=="fire":play_sound("fire")
+	elif cmd=="rage":
+		play_sound("rage")
+		if is_instance_valid(hero):
+			radiant_burst(0xff6b38)
+			popup(hero.position + Vector3.UP * 1.95, "RAGE!", Color("ff7c4c"), true)
+	elif cmd=="inspire":
+		play_sound("bard")
+		if is_instance_valid(hero):
+			radiant_burst(0xffdd78)
+			popup(hero.position + Vector3.UP * 1.95, "INSPIRE!", GOLD, true)
+	elif cmd=="smite":
+		play_sound("cure")
+		if is_instance_valid(hero):
+			radiant_burst(0xfff0a0)
+			popup(hero.position + Vector3.UP * 1.95, "SMITE PRIMED!", GOLD, true)
 	elif cmd=="conviction rewind":
 		play_sound("rewind")
 		if is_instance_valid(hero):
@@ -2456,7 +2688,7 @@ func command(cmd: String):
 	elif state.tile=="L" and old.get("tile")!="L" and old.get("depth")==state.depth and Vector3(state.x*5,0,state.y*5).distance_to(focus)>5.1:ring(1.7,true)
 	elif state.level>old.get("level",state.level):ring(0.75)
 	if old.get("foe"):
-		var combat_act:bool=cmd in ["power","attack","guard","rally","power_attack","defensive","all_out","accurate"] or cmd.begins_with("cast ") or cmd.begins_with("maneuver ")
+		var combat_act:bool=cmd in ["power","attack","guard","rally","power_attack","defensive","all_out","accurate"] or cmd.begins_with("cast ") or cmd.begins_with("maneuver ") or cmd.begins_with("use ")
 		# Immediately dismiss Tactics / Conviction / Parley submenu BEFORE strike animation plays!
 		combat_animating=true
 		sync_ui()
@@ -2486,9 +2718,15 @@ func command(cmd: String):
 			await walk(snap)
 		if state.foe:
 			if is_instance_valid(enemy):enemy.queue_free()
+			if is_instance_valid(target_ring):target_ring.queue_free()
 			clear_extra_foes()
 			enemy=world.creature(int(state.foe.kind),int(state.foe.level))
 			shade(enemy)
+			var tr:=TorusMesh.new()
+			tr.inner_radius=0.68
+			tr.outer_radius=0.75
+			target_ring=world.part(enemy,tr,Vector3.UP*0.04,0xffcf58,true)
+			target_ring.visible=int(state.get("foe_count",1))>1
 			equip()
 			hero.position=focus-facing
 			enemy.position=focus+facing*0.97
@@ -2498,6 +2736,20 @@ func command(cmd: String):
 			animate(enemy,"Idle",true)
 			sync_extra_foes()
 			await swing(1)
+	elif state.foe and cmd=="target_next":
+		# Visually swap front enemy mesh cleanly when cycling targets!
+		if is_instance_valid(enemy):enemy.queue_free()
+		clear_extra_foes()
+		enemy=world.creature(int(state.foe.kind),int(state.foe.level))
+		shade(enemy)
+		var tr:=TorusMesh.new()
+		tr.inner_radius=0.68
+		tr.outer_radius=0.75
+		target_ring=world.part(enemy,tr,Vector3.UP*0.04,0xffcf58,true)
+		enemy.position=focus+facing*0.97
+		enemy.look_at(focus,Vector3.UP,true)
+		animate(enemy,"Idle",true)
+		sync_extra_foes()
 	sync_ui()
 	if capturing and state.foe and not state.foe.keeper and state.foe.rounds==0:await shot("wanderer"+str(int(state.foe.kind)))
 	busy=false
@@ -2609,6 +2861,8 @@ func exercise():
 	await shot("crier")
 	if state.menu=="Scene":
 		await command("close")
+	await travel("N")
+	await shot("bell_row")
 	await travel("S")
 	await command("use")
 	if state.menu!="Lift":
@@ -2774,10 +3028,15 @@ func exercise():
 			await command("close")
 		if not await travel("O"):continue
 		while state.heading!=2:await command("right")
-		await command("forward")
-		await command("forward")
-		if state.depth==1:break
-		await command("close")
+		for _step in 2:
+			await command("forward")
+			while state.foe:
+				await command("rally" if state.health.disabled and state.conviction>0 else ("power" if state.power else "attack"))
+			if state.menu=="Scene":
+				await command("close")
+			if state.depth!=1:break
+		if state.depth==1 and state.tile=="L" and state.journey.lost:break
+		if state.menu!="":await command("close")
 	if state.tile!="L" or not state.journey.lost:
 		fail("Return fold failed")
 		return
@@ -2937,4 +3196,57 @@ func campaign():
 				return
 		await command("roster")
 	print("PASS | Fighter and Wizard completed the twenty-floor campaign")
+	shutdown()
+
+func soak_all_paths():
+	for pid in PATH_LIST:
+		await command("slot0")
+		if overlay == "Replace":
+			await command("create")
+		await command(pid)
+		await command("origins")
+		await command("preset")
+		await command("done")
+		await command("review")
+		await command("start")
+		if state.is_empty() or state.sheet.path != pid:
+			fail("Soak failed to create path " + pid)
+			return
+		# Visit Market Square & Bell-Ringer's Row, then descend to Floor 1, clear Warden, claim Bell & advance to Lv 2!
+		await travel("N")
+		await command("use")
+		if state.menu == "Scene": await command("close")
+		await travel("S")
+		await command("use")
+		await command("floor 1")
+		for attempt in 12:
+			if state.depth == 0:
+				await command("close")
+				await travel("I")
+				await command("use")
+				await command("rest")
+				await travel("S")
+				await command("use")
+				await command("floor 1")
+			if not await travel("K"): continue
+			if not await travel("B"): continue
+			await command("use")
+			await command("close")
+			if await travel("S"):
+				await command("use")
+				await command("town")
+			break
+		if state.bells < 1:
+			fail("Soak path failed to claim Bell 1: " + pid)
+			return
+		await travel("H")
+		await command("use")
+		await command("advance")
+		if state.level != 2:
+			fail("Soak path failed to advance to Lv 2: " + pid)
+			return
+		await command("close")
+		print("SOAK OK | ", state.sheet.path_name, " (look ", state.look, ") • Lv 2 • turns ", state.turn)
+		await command("roster")
+	print("PASS | All 11 True20 Role-Paths verified end-to-end in Godot!")
 	shutdown()

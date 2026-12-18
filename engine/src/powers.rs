@@ -1,8 +1,8 @@
-use crate::paths::{Feature, Role};
+use crate::paths::{Feature, PathId, Role};
 use crate::rules::RollRecord;
 use serde::{Deserialize, Serialize};
 
-/// Authentic True20 Supernatural Power catalogue (Core Chapter 4).
+/// Authentic True20 Supernatural Power catalogue (Core Ch. 4 + Fantasy Paths).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PowerId {
@@ -19,9 +19,38 @@ pub enum PowerId {
     ElementalWeapon,
     MoveObject,
     DrainVitality,
+    // Paladin (Bell-Knight) & Ranger (Frost-Strider) Adept Powers
+    SupernaturalWeapon,
+    GhostTouch,
+    BeastLink,
+    NatureReading,
+    // Psion (Mind-Seer) Powers
+    SenseMinds,
+    PsychicShield,
+    PsychicWeapon,
+    MindReading,
+    Bliss,
+    PsychicBlast,
+    Calm,
+    MindOverBody,
+    Sleep,
+    Pain,
+    MindProbe,
+    PsychicTrap,
+    Dominate,
+    PsychicReflection,
+    MindShaping,
+    Severance,
+    // Bard (Bell-Skald) Powers
+    HeartReading,
+    HeartShaping,
+    Suggestion,
+    ObjectReading,
+    Scrying,
+    MassSuggestion,
 }
 
-pub const ALL_POWERS: [PowerId; 13] = [
+pub const ALL_POWERS: [PowerId; 39] = [
     PowerId::FireShaping,
     PowerId::ElementalBlast,
     PowerId::LightShaping,
@@ -35,6 +64,32 @@ pub const ALL_POWERS: [PowerId; 13] = [
     PowerId::ElementalWeapon,
     PowerId::MoveObject,
     PowerId::DrainVitality,
+    PowerId::SupernaturalWeapon,
+    PowerId::GhostTouch,
+    PowerId::BeastLink,
+    PowerId::NatureReading,
+    PowerId::SenseMinds,
+    PowerId::PsychicShield,
+    PowerId::PsychicWeapon,
+    PowerId::MindReading,
+    PowerId::Bliss,
+    PowerId::PsychicBlast,
+    PowerId::Calm,
+    PowerId::MindOverBody,
+    PowerId::Sleep,
+    PowerId::Pain,
+    PowerId::MindProbe,
+    PowerId::PsychicTrap,
+    PowerId::Dominate,
+    PowerId::PsychicReflection,
+    PowerId::MindShaping,
+    PowerId::Severance,
+    PowerId::HeartReading,
+    PowerId::HeartShaping,
+    PowerId::Suggestion,
+    PowerId::ObjectReading,
+    PowerId::Scrying,
+    PowerId::MassSuggestion,
 ];
 
 impl PowerId {
@@ -53,6 +108,32 @@ impl PowerId {
             PowerId::ElementalWeapon => "elemental_weapon",
             PowerId::MoveObject => "move_object",
             PowerId::DrainVitality => "drain_vitality",
+            PowerId::SupernaturalWeapon => "supernatural_weapon",
+            PowerId::GhostTouch => "ghost_touch",
+            PowerId::BeastLink => "beast_link",
+            PowerId::NatureReading => "nature_reading",
+            PowerId::SenseMinds => "sense_minds",
+            PowerId::PsychicShield => "psychic_shield",
+            PowerId::PsychicWeapon => "psychic_weapon",
+            PowerId::MindReading => "mind_reading",
+            PowerId::Bliss => "bliss",
+            PowerId::PsychicBlast => "psychic_blast",
+            PowerId::Calm => "calm",
+            PowerId::MindOverBody => "mind_over_body",
+            PowerId::Sleep => "sleep",
+            PowerId::Pain => "pain",
+            PowerId::MindProbe => "mind_probe",
+            PowerId::PsychicTrap => "psychic_trap",
+            PowerId::Dominate => "dominate",
+            PowerId::PsychicReflection => "psychic_reflection",
+            PowerId::MindShaping => "mind_shaping",
+            PowerId::Severance => "severance",
+            PowerId::HeartReading => "heart_reading",
+            PowerId::HeartShaping => "heart_shaping",
+            PowerId::Suggestion => "suggestion",
+            PowerId::ObjectReading => "object_reading",
+            PowerId::Scrying => "scrying",
+            PowerId::MassSuggestion => "mass_suggestion",
         }
     }
 
@@ -76,6 +157,8 @@ impl PowerId {
                 || (low == "weapon" && *p == PowerId::ElementalWeapon)
                 || (low == "move" && *p == PowerId::MoveObject)
                 || (low == "drain" && *p == PowerId::DrainVitality)
+                || (low == "pblast" && *p == PowerId::PsychicBlast)
+                || (low == "pshield" && *p == PowerId::PsychicShield)
         })
     }
 
@@ -94,20 +177,64 @@ impl PowerId {
             PowerId::ElementalWeapon => Feature::ElementalWeapon,
             PowerId::MoveObject => Feature::MoveObject,
             PowerId::DrainVitality => Feature::DrainVitality,
+            PowerId::SupernaturalWeapon => Feature::SupernaturalWeapon,
+            PowerId::GhostTouch => Feature::GhostTouch,
+            PowerId::BeastLink => Feature::BeastLink,
+            PowerId::NatureReading => Feature::NatureReading,
+            PowerId::SenseMinds => Feature::SenseMinds,
+            PowerId::PsychicShield => Feature::PsychicShield,
+            PowerId::PsychicWeapon => Feature::PsychicWeapon,
+            PowerId::MindReading => Feature::MindReading,
+            PowerId::Bliss => Feature::Bliss,
+            PowerId::PsychicBlast => Feature::PsychicBlast,
+            PowerId::Calm => Feature::Calm,
+            PowerId::MindOverBody => Feature::MindOverBody,
+            PowerId::Sleep => Feature::Sleep,
+            PowerId::Pain => Feature::Pain,
+            PowerId::MindProbe => Feature::MindProbe,
+            PowerId::PsychicTrap => Feature::PsychicTrap,
+            PowerId::Dominate => Feature::Dominate,
+            PowerId::PsychicReflection => Feature::PsychicReflection,
+            PowerId::MindShaping => Feature::MindShaping,
+            PowerId::Severance => Feature::Severance,
+            PowerId::HeartReading => Feature::HeartReading,
+            PowerId::HeartShaping => Feature::HeartShaping,
+            PowerId::Suggestion => Feature::SuggestionPower,
+            PowerId::ObjectReading => Feature::ObjectReading,
+            PowerId::Scrying => Feature::Scrying,
+            PowerId::MassSuggestion => Feature::MassSuggestion,
         }
     }
 
     /// True20 Revised Ch. 4: whether normal use incurs a fatigue save.
     pub fn fatiguing(self) -> bool {
-        !matches!(self, PowerId::SecondSight)
+        !matches!(
+            self,
+            PowerId::SecondSight
+                | PowerId::SenseMinds
+                | PowerId::HeartReading
+                | PowerId::ObjectReading
+                | PowerId::GhostTouch
+        )
+    }
+
+    /// True if this power affects ALL standing foes in a multi-foe combat!
+    pub fn is_aoe(self) -> bool {
+        matches!(
+            self,
+            PowerId::FireShaping
+                | PowerId::ColdShaping
+                | PowerId::PsychicBlast
+                | PowerId::MassSuggestion
+        )
     }
 
     /// Optional higher power-specific base fatigue DC (0 means use standard 10 + ceil(level/2)).
     pub fn base_fatigue_dc(self) -> i32 {
         match self {
-            PowerId::ElementalWeapon => 14,
-            PowerId::DrainVitality => 15,
-            PowerId::Cure => 12,
+            PowerId::ElementalWeapon | PowerId::SupernaturalWeapon | PowerId::PsychicWeapon => 14,
+            PowerId::DrainVitality | PowerId::Dominate | PowerId::Severance | PowerId::MassSuggestion => 15,
+            PowerId::Cure | PowerId::PsychicBlast | PowerId::Sleep | PowerId::Pain => 12,
             _ => 0,
         }
     }
@@ -125,6 +252,26 @@ impl PowerId {
                 | PowerId::ElementalWeapon
                 | PowerId::MoveObject
                 | PowerId::DrainVitality
+                | PowerId::SupernaturalWeapon
+                | PowerId::GhostTouch
+                | PowerId::BeastLink
+                | PowerId::PsychicShield
+                | PowerId::PsychicWeapon
+                | PowerId::MindReading
+                | PowerId::Bliss
+                | PowerId::PsychicBlast
+                | PowerId::Calm
+                | PowerId::MindOverBody
+                | PowerId::Sleep
+                | PowerId::Pain
+                | PowerId::PsychicTrap
+                | PowerId::Dominate
+                | PowerId::PsychicReflection
+                | PowerId::MindShaping
+                | PowerId::Severance
+                | PowerId::HeartShaping
+                | PowerId::Suggestion
+                | PowerId::MassSuggestion
         )
     }
 
@@ -139,15 +286,25 @@ impl PowerId {
                 | PowerId::ElementalWeapon
                 | PowerId::MindTouch
                 | PowerId::TruthReading
+                | PowerId::SupernaturalWeapon
+                | PowerId::GhostTouch
+                | PowerId::BeastLink
+                | PowerId::NatureReading
+                | PowerId::SenseMinds
+                | PowerId::PsychicShield
+                | PowerId::PsychicWeapon
+                | PowerId::MindReading
+                | PowerId::MindOverBody
+                | PowerId::MindProbe
+                | PowerId::HeartReading
+                | PowerId::HeartShaping
+                | PowerId::ObjectReading
+                | PowerId::Scrying
         )
     }
 }
 
 /// True20 Revised Chapter 4 Casting Strain & Abstinence Tracker.
-/// - Every fatiguing power use increments `strain` by 1 (even if the Will save succeeds).
-/// - `strain` clears ONLY after 60 consecutive minutes without ANY fatiguing power use,
-///   OR immediately via Adept's `The Talent` Conviction spend.
-/// - Clearing `strain` leaves existing fatigue levels intact!
 #[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct CastingState {
@@ -158,6 +315,11 @@ pub struct CastingState {
     pub enhance_until: u64,
     pub weapon_until: u64,
     pub mind_until: u64,
+    pub psychic_shield_until: u64,
+    pub psychic_weapon_until: u64,
+    pub ghost_touch_until: u64,
+    pub psychic_trap_active: bool,
+    pub psychic_reflect_until: u64,
 }
 
 impl CastingState {
@@ -171,8 +333,6 @@ impl CastingState {
         }
     }
 
-    /// Current True20 fatigue save DC for a given adept level & power.
-    /// Base DC = max(power.base_fatigue_dc(), 10 + ceil(level/2)) + strain.
     pub fn fatigue_dc(&self, level: i32, power: PowerId, now_minutes: u64) -> i32 {
         let mut copy = self.clone();
         copy.check_abstinence(now_minutes);
@@ -180,7 +340,6 @@ impl CastingState {
         std_base.max(power.base_fatigue_dc()) + copy.strain
     }
 
-    /// Resolve a True20 fatigue save (Will save vs DC), advance strain & timestamp.
     pub fn resolve_fatigue(
         &mut self,
         die: i32,
@@ -200,7 +359,6 @@ impl CastingState {
         if !saved {
             *fatigue = (*fatigue + 1).min(4);
         }
-        // True20 Revised Ch. 4: strain increases by 1 on EVERY fatiguing cast, success or failure.
         self.strain += 1;
         self.last_fatiguing_minute = Some(now_minutes);
         let outcome = if saved {
@@ -220,7 +378,6 @@ impl CastingState {
         )
     }
 
-    /// Adept Core Ability — The Talent: resets accumulated strain to 0 without touching fatigue.
     pub fn talent_reset(&mut self) -> bool {
         if self.strain == 0 && self.last_fatiguing_minute.is_none() {
             return false;
@@ -245,8 +402,36 @@ impl CastingState {
     pub fn mind_active(&self, now: u64) -> bool {
         self.mind_until > now
     }
+
+    pub fn psychic_shield_active(&self, now: u64) -> bool {
+        self.psychic_shield_until > now
+    }
+
+    pub fn psychic_weapon_active(&self, now: u64) -> bool {
+        self.psychic_weapon_until > now
+    }
+
+    pub fn ghost_touch_active(&self, now: u64) -> bool {
+        self.ghost_touch_until > now
+    }
+
+    pub fn psychic_reflect_active(&self, now: u64) -> bool {
+        self.psychic_reflect_until > now
+    }
 }
 
+/// True20 power rank: full Adepts get level + 3; hybrid paths (Bell-Knight, Frost-Strider, Bell-Skald)
+/// scale cleanly off their Adept + half-other levels (kosher True20 cross-role power rank!).
+pub fn effective_power_rank_for_path(path: PathId, level: i32) -> i32 {
+    let (w, a, e) = path.role_levels(level);
+    if path.role() == Role::Adept {
+        level + 3
+    } else {
+        (a + (w + e) / 2).max(1) + 3
+    }
+}
+
+#[allow(dead_code)]
 pub fn effective_power_rank(role: Role, level: i32) -> i32 {
     match role {
         Role::Adept => level + 3,
@@ -263,23 +448,18 @@ mod tests {
         let mut c = CastingState::default();
         let mut fat = 0;
 
-        // Minute 0: Level 1 -> base DC = 10 + ceil(1/2) = 11, strain 0 -> DC 11
         let r0 = c.resolve_fatigue(11, 0, 1, PowerId::FireShaping, 0, &mut fat);
         assert_eq!((r0.dc, r0.success, fat, c.strain), (11, true, 0, 1));
 
-        // Minute 40 (< 60 min): strain still +1 -> DC 12, cast pushes strain to +2 and resets timer to 40
         let r40 = c.resolve_fatigue(11, 0, 1, PowerId::FireShaping, 40, &mut fat);
         assert_eq!((r40.dc, r40.success, fat, c.strain), (12, false, 1, 2));
 
-        // Minute 61 (only 21 min since minute 40!): strain MUST NOT drop off individually! Still +2 -> DC 13
         let r61 = c.resolve_fatigue(13, 0, 1, PowerId::FireShaping, 61, &mut fat);
         assert_eq!((r61.dc, r61.success, fat, c.strain), (13, true, 1, 3));
 
-        // Minute 121 (60 min uninterrupted since minute 61!): strain resets to 0 -> DC 11, fatigue stays 1!
         let r121 = c.resolve_fatigue(11, 0, 1, PowerId::FireShaping, 121, &mut fat);
         assert_eq!((r121.dc, r121.success, fat, c.strain), (11, true, 1, 1));
 
-        // The Talent clears strain immediately while leaving fatigue == 1 intact!
         assert!(c.talent_reset());
         assert_eq!((c.strain, fat), (0, 1));
     }

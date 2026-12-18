@@ -1,58 +1,55 @@
-# True20 Rules & Mechanics (Twenty Below 2.0)
+# True20 Rules & Mechanics (Twenty Below 3.0)
 
-Twenty Below 2.0 implements a transparent, solo-tuned simulation faithful to **True20 Adventure Roleplaying (Revised Edition)** and the **True20 Bestiary**, anchored to predetermined 20-level **Role-Paths** so builds are fast to start, tactically distinct, and impossible to brick.
+Twenty Below 3.0 implements a transparent, solo-tuned simulation faithful to **True20 Adventure Roleplaying (Revised Edition)**, **True20 Fantasy Paths**, and the **True20 Bestiary**, anchored to **11 predetermined 20-level Role-Paths** with curated branching Milestone Forks at Levels 5, 10, and 15.
 
-## 1. Building a Hero: Paths, Backgrounds & Nature
+## 1. Building a Hero: 11 Role-Paths, Backgrounds, Nature & Ironbell Mode
 
-Choose one of **6 Role-Paths** across the three True20 Roles:
+Choose one of **11 Role-Paths** across Warrior, Adept, Expert, and official multiclass hybrids:
 
-| Path | Role | Combat | Strong Saves | Key Ability | Core Ability | Signature Progression |
+| Path | Official True20 Basis | Combat (Lv 20) | Strong Save | Power Ability | Core Ability | Signature Progression |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Fighter** | Warrior | Full (`level`) | Fort | STR / DEX | **Determination** | Power Attack, All-Out, Cleave, Great Cleave, Improved Critical, Weapon Mastery |
-| **Defender** | Warrior | Full (`level`) | Fort | CON / STR | **Determination** | Heavy Armor, Defensive Attack, Counterattack, Indomitable, Draining Defense |
-| **Wizard** | Adept | Half (`floor(l/2)`) | Will | INT | **The Talent** | Fire Shaping, Elemental Blast, Light Shaping, Mind Touch, Cure, Ward, Enhance Ability |
-| **Cleric** | Adept | Half (`floor(l/2)`) | Will | WIS | **The Talent** | Cure, Ward, Truth-Reading, Sense Minds, Light Shaping, Calm, Enhance Ability |
-| **Thief** | Expert | 3/4 (`floor(3l/4)`) | Ref + Will | DEX / CHA | **Expertise** | Stealth, Disable Device, Sneak Attack, Evasion, Canny Dodge, Diplomacy, Bluff |
-| **Assassin** | Expert | 3/4 (`floor(3l/4)`) | Ref + Fort | DEX / INT | **Expertise** | Assessment, Feint, Demoralize, Sneak Attack, Death Strike, Poison/Crit precision |
+| **Fighter** | Warrior 20 | +20 | Fort | — | **Determination** | Power Attack, Accurate, Cleave, Improved Critical, Weapon Mastery |
+| **Defender** | Warrior 20 | +20 | Fort | — | **Determination** | Heavy Armor, Armored Counterattack, Riposte, Indomitable, Draining Defense |
+| **Frost-Reaver** | Barbarian (Warrior 20) | +20 | Fort | — | **Determination** | Greataxe Rage (+Atk/Dmg/Tough/Will, -2 Def), Improved Speed, Endurance, Tireless, Great Cleave |
+| **Bell-Knight** | Paladin (Warrior 17 / Adept 3) | +18 | Fort (+Will) | WIS | **Determination** | Heavy Plate, Smite Opponent, Cure (Lv 5), Supernatural Weapon (Lv 10), Ghost Touch (Lv 15), Lucky |
+| **Frost-Strider** | Ranger (Warrior 17 / Adept 3) | +18 | Fort (+Ref) | WIS | **Determination** | Longbow precision (Point Blank / Precise / Improved Precise), Track, Wild Empathy, Familiar, Trailblazer, Ranged Pin |
+| **Wizard** | Adept 20 | +10 | Will | INT | **The Talent** | AoE Fire & Cold Shaping, Elemental Blast, Light Shaping, Second Sight, Ward, Move Object |
+| **Cleric** | Adept 20 | +10 | Will | WIS | **The Talent** | Cure, Ward, Truth-Reading, Mind Touch, Drain Vitality, Heavy Armor, Town Diplomacy |
+| **Mind-Seer** | Psion (Adept 20) | +10 | Will | CHA | **The Talent** | Canny Dodge (WIS→Def), Sense Minds, Psychic Shield/Weapon, Widened AoE Psychic Blast, Bliss, Sleep, Pain, Dominate, Severance |
+| **Bell-Skald** | Bard (Expert 14 / Adept 6) | +13 | Will (+Ref) | CHA | **Expertise** | Perform, Inspire (+1..+4 Atk/Dmg/Saves), Fascinate, Heart Reading/Shaping, Suggestion, Object Reading, Scrying, AoE Mass Suggestion |
+| **Thief** | Expert 20 | +15 | Ref | — | **Expertise** | Disable Device, Search, Evasion, Improved Evasion, Fast Feint, Sneak Attack, Hide in Plain Sight |
+| **Assassin** | Expert 20 | +15 | Ref | — | **Expertise** | Sneak Attack, Assessment, Uncanny Dodge, Improved Initiative, Crippling Strike |
 
-- **Ability Points:** Distribute 6 ability points across STR, DEX, CON, INT, WIS, CHA (each starting 0 to +5, or use the path preset).
-- **6 Backgrounds:** Human (bonus feat + bonus skill + extra Conviction cap), Haffin (Small: +1 atk/Def, +4 Stealth, lucky saves), Dvegar (+1 CON, Darkvision, cold/poison grit), Alfar (+1 DEX, Keen Senses, Will poise), Gnodar (Small: +1 INT, craft/arcane knack), Orig'kar (+1 STR, Intimidate, hardy build).
-- **Nature (Virtue & Vice):** Choose 1 of 7 Virtues and 1 of 7 Vices. Upholding your Virtue or leaning into your Vice in Hearthcross and dungeon scenes awards Conviction (capped per day).
-- **Skills:** Trained skills equal `level + 3 + ability + gear/background`. All 20 skills are wired to live checks (Diplomacy, Bluff, Intimidate, Gather Information, Sense Motive, Stealth, Search, Notice, Disable Device, Survival, Medicine, Climb, Swim, Acrobatics, Concentration, Knowledge, Sleight of Hand, Craft, Escape Artist, Ride/Handle).
+- **Branching Milestone Forks (Lv 5, 10, 15):** At Levels 5, 10, and 15, the Shrine lets you accept the canonical path feat (`Option A`) or pick a curated kosher True20 alternative (`Option B`).
+- **6 Backgrounds:** Human, Haffin (Small), Dvegar, Alfar, Gnodar (Small), Orig'kar.
+- **14 Nature Traits:** 7 Virtues & 7 Vices; honoring your Nature in scenes restores Conviction.
+- **21 Live Skills:** Acrobatics, Arcana, Bluff, Climb, Concentration, Craft, Diplomacy, Disable Device, Escape Artist, Gather Info, Intimidate, Jump, Medicine, Notice, **Perform**, Search, Sense Motive, Sleight of Hand, Stealth, Survival, Swim. See [docs/true20_utility_audit.md](true20_utility_audit.md) for the full algorithmic utility audit and honest "Does Not Shine" list.
+- **Ironbell Mode & Turn-Par Medals:** Optional challenge toggle during hero creation that disables Conviction Rewind, raises deep-floor chill by +1, and awards an **Ironbell Ribbon** alongside your Dawn **Turn-Par Medal** (`Gold Bell-Runner` ≤ 450 turns, `Silver Watch-Bearer` ≤ 750 turns, `Bronze Thaw-Bringer`).
 
-## 2. Combat, Damage Tracks & Maneuvers
+## 2. Combat, Multi-Foe Packs, AoE, Consumables & Boss Phases
 
-- **Encounters:** 1 to 3 foes at once (roaming patrols, wardens, or Hearthcross alley muggers).
-- **Two-Track True20 Damage:**
-  - **Lethal Track:** Bruised (-1 cumulative Toughness penalty) → Hurt → Wounded (Disabled) → Dying → Dead.
-  - **Nonlethal Track:** Bruised (NL) → Dazed → Staggered → Unconscious.
-  - **Stunned** state (from heavy blows or special traits) strips defense bonuses and forces recovery.
-- **Critical Hits:** Rolling within weapon threat range (20, or 19–20 with Improved Critical) triggers a **Confirmation Roll** against target Defense; confirmed crits add **+5** to Toughness save DC.
-- **Tradeoffs & Maneuvers:**
-  - *Power Attack* (-atk / +dmg up to +5), *Accurate Attack* (+atk / -dmg), *All-Out Attack* (+atk / -Def), *Defensive Attack* (-atk / +Def), *Guard* (+4 Def & +2 Toughness).
-  - *Feint* (Bluff vs Sense Motive → target flat-footed), *Demoralize* (Intimidate vs Will → target shaken), *Assessment* (Sense Motive vs Bluff → reveal target stats & +2 tactical bonus), *Trip* (opposing check → prone).
-- **In-Combat Parley:** Intelligent foes (humanoids, urban muggers, intelligent wardens) can be parleyed mid-fight via Diplomacy, Intimidate, Bluff, or Bribe.
+- **Initiative & Surprise Rounds:** Every fight rolls Initiative (`d20 + DEX + Improved/Seize Initiative + Quick Draw + Sense Minds`) and checks Notice/Sense Motive for a **Surprise Round** (foe flat-footed) or **Ambushed** warning.
+- **Multi-Foe Targeting & AoE:** Packs of 1–3 foes stand together on the carpet. Press `Tab` or click `Target ›` to switch front target freely without spending a turn. **AoE Powers** (`Fire Shaping`, `Cold Shaping`, `Psychic Blast`, `Mass Suggestion`) strike the active target AND splash across all standing flankers with individual saves.
+- **Multi-Phase Milestone Wardens:** Wardens on Floors 5, 10, 15, and 20 (**The Last Kobold**) transition through Phases 1 → 2 → 3 as they take wounds (including the Kobold King's Phase 2 Royal Tunnel Guard summon and Phase 3 Twentieth Bell Toll!).
+- **Alchemical & Adventuring Belt:** Stocked at Kindling & Co. and Old Barnaby's Deep Cart:
+  - **Alchemist's Fire** (8s): Ranged touch fire flask — sets foes ablaze and halts Cave Troll regrowth.
+  - **Warming Draught** (7s): Restores +50 Heat and clears 1 Fatigue.
+  - **Antitoxin** (6s): +3 Fortitude vs Venom/Paralysis for 1 hour and eases 1 Fatigue.
+  - **Smoke Bomb** (8s): Guaranteed clean combat getaway.
+  - **Thieves' Picks** (10s): Passive +2 bonus to Disable Device checks.
+- **In-Combat Parley & Wild Empathy:** Intelligent foes accept Diplomacy, Bluff, Intimidate, or Bribe; **Frost-Striders (Rangers)** can also Parley with Beast foes via **Wild Empathy**!
 
 ## 3. Supernatural Powers & Exact Revised Fatigue
 
-- **Unified Power Engine (`powers.rs`):** 13 True20 powers (Fire Shaping, Elemental Blast, Light Shaping, Cure, Ward, Mind Touch, Truth-Reading, Sense Minds, Calm, Enhance Ability, Heart Reading, Move Object, Elemental Weapon) usable in combat and in the field (`Powers` menu or `F`).
-- **Exact Cumulative Strain:** Every fatiguing power checks Fortitude (or Concentration/Will where applicable) against `max(power_dc, 10 + ceil(level / 2)) + strain`. Each fatiguing use increments `strain` by 1.
-- **60-Minute Reset Rule:** Cumulative `strain` resets to `0` **only** after **60 uninterrupted minutes** without casting a fatiguing power (or immediately via Adept's *The Talent*).
+- **39 Unified True20 Powers (`powers.rs`):** Full Wizard, Cleric, Mind-Seer (Psion), Bell-Skald (Bard), Bell-Knight (Paladin), and Frost-Strider (Ranger) power suites.
+- **Exact Cumulative Strain:** Every fatiguing power checks Will against `max(power_dc, 10 + ceil(level / 2)) + strain`. Strain increments by 1 on every fatiguing cast and clears **only** after **60 uninterrupted quiet minutes** or Adept's *The Talent*.
 
-## 4. Dual Conviction System
+## 4. Persistent Hearthcross & Recurring Dungeon Characters
 
-Conviction refreshes to `3 + floor((level - 1) / 2)` (plus Background/Shrine bonuses) on full rest and can be earned through Nature play, keepsakes, and shrine vows:
-1. **Improved Roll (Core True20):** Flag your next d20 roll so any result 1–10 becomes **11–20** (`d20 + 10` on 1–10).
-2. **Post-Result Rewind (Trungeon):** Rewind the immediately preceding unfavorable turn (preserving silver/item costs and keeping the advanced RNG stream so you cannot farm the same seed).
-3. **Role Core Abilities:** *Determination* (shrug off Stunned/Wounded/Fatigued), *The Talent* (clear casting strain & empower next power), *Expertise* (auto-surge a skill/maneuver check).
-4. **Extra Effort & Instant Recovery:** Push through fatigue or immediately clear one step of fatigue/hurt.
+- **Town Threat & Safe Curfew:** Hearthcross starts at Town Threat 6. Exposing the Market Peddler, stopping Guild Alley muggers, rescuing Watchman Toren (Frozen Canal) and Sergeant Aldric's trapped patrol (Floor 6), and returning Stronghouse heirlooms reduce Town Threat. Reaching **Town Threat ≤ 2** (or Reputation ≥ +5) unlocks **Safe Curfew** — granting an additional Garrick shop discount and an **Express Lift Shortcut** straight back to town from any floor below Floor 10!
+- **Perform Busking:** Play a song at the Lantern Inn or Market Square once per day for silver tips and Attitude shifts.
+- **Recurring Dungeon Characters:** **Kestrel the Fox** (Acts I–III on Floors 3, 8, and 14, remembering whether you partnered or outwitted her), **Sergeant Aldric's Trapped Watch Patrol** (Floor 6), and **Old Barnaby's Deep Cart** (Floor 12), plus flooded cistern dives (`Swim`/`Jump`/`Craft`/`Survival`) and scared-child/sly-hunter vignettes.
 
-## 5. Two-Dungeon Model: Hearthcross & The Twenty Floors
+## 5. Saves & Migration
 
-- **Hearthcross (13×11 Social Dungeon):** Features the Lantern Inn (Hugh), Shrine of the Thaw (Elin), Kindling & Co. (Garrick), Counting Vault (Maren), Wellhead Lift (Pip/rope), Market Square (Hal & the 20-bell chandelier), Town Watchpost (Captain Bram), Bell-Ringer's Row, Frozen Canal, Guild Alley (Vex), and the Collector's Stronghouse. Each of the 8 residents tracks a persistent True20 Attitude (*Hostile → Unfriendly → Indifferent → Friendly → Helpful*), unlocking Diplomacy shop discounts (up to 15%), next-floor Gather Information intel, curfew relief, and Stronghouse access. Walking unlit districts after curfew risks urban encounters (Alley Cutpurse, Canal Footpad, Curfew Watchman, Bell Cultist).
-- **Dungeon Vignettes:** Below the well, multi-dimensional non-combat encounters (scared child, sly treasure hunter, wounded delver, sunken vault niche) reward Empathy, Diplomacy, Medicine, Disable Device, and Search alongside combat.
-- **23 Bestiary Species:** 19 dungeon families plus 4 urban foes, culminating in the legal Lv 20 Warrior-advanced **The Last Kobold** wearing its golden bell-crown.
-
-## 6. Saves & Migration
-
-Saves use schema **version 4** in `%APPDATA%\Godot\app_userdata\Twenty Below\heroes`. Loading any legacy v1, v2, or v3 hero automatically creates a `.before-2.0.json` archive beside the slot and migrates the hero cleanly into 2.0 Hearthcross.
+Saves use schema **version 4** in `%APPDATA%\Godot\app_userdata\Twenty Below\heroes` with full `#[serde(default)]` backwards compatibility for all 1.0–2.5 saves.

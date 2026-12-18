@@ -14,7 +14,7 @@ pub enum ResidentId {
     Maren,   // Vault Keeper (The Counting Vault, tile 'A')
     Bram,    // Watch Captain (Watchpost, tile 'G')
     Vex,     // Back-alley Fence (Guild Alley, tile 'Y')
-    Pip,     // Rescued Bell-ringer (Bell-Ringer's Row, tile 'N')
+    Pip,     // Rescued Bell-ringer / Bell-Ringer's Row (tile 'N')
 }
 
 pub const ALL_RESIDENTS: [ResidentId; 8] = [
@@ -51,7 +51,7 @@ impl ResidentId {
             ResidentId::Maren => "Maren",
             ResidentId::Bram => "Captain Bram",
             ResidentId::Vex => "Vex",
-            ResidentId::Pip => "Pip",
+            ResidentId::Pip => "Widow Martha & Pip",
         }
     }
 
@@ -64,7 +64,7 @@ impl ResidentId {
             ResidentId::Maren => "Vault Keeper",
             ResidentId::Bram => "Watch Captain",
             ResidentId::Vex => "Alley Fence",
-            ResidentId::Pip => "Bell-Ringer",
+            ResidentId::Pip => "Bell-Ringer's Row",
         }
     }
 
@@ -170,6 +170,7 @@ pub fn town_scene_for_tile(
     hour: u64,
     bells: usize,
     stronghouse_raided: bool,
+    town_threat: i32,
 ) -> Option<ActiveScene> {
     let night = !(6..20).contains(&hour);
     match tile {
@@ -190,7 +191,7 @@ pub fn town_scene_for_tile(
                     dc: 13,
                     virtue: Some(Virtue::Diligence),
                     vice: None,
-                    detail: "Catch the shaved weights (+1 Reputation, crowd cheers).".into(),
+                    detail: "Catch the shaved weights (+1 Reputation, -1 Town Threat, crowd cheers).".into(),
                 },
                 SceneChoice {
                     id: "truth".into(),
@@ -200,7 +201,17 @@ pub fn town_scene_for_tile(
                     dc: 12,
                     virtue: Some(Virtue::Humility),
                     vice: None,
-                    detail: "Supernaturally reveal the fraud without a brawl.".into(),
+                    detail: "Supernaturally reveal the fraud without a brawl (-1 Town Threat).".into(),
+                },
+                SceneChoice {
+                    id: "market_perform".into(),
+                    label: "Perform • Rally the square with a ballad".into(),
+                    skill: Some(SkillId::Perform),
+                    power: None,
+                    dc: 12,
+                    virtue: Some(Virtue::Charity),
+                    vice: None,
+                    detail: "Draw the crowd away from the con (+12s busking, +1 Rep, -1 Town Threat).".into(),
                 },
                 SceneChoice {
                     id: "shakedown".into(),
@@ -244,7 +255,7 @@ pub fn town_scene_for_tile(
                     dc: 13,
                     virtue: Some(Virtue::Kindness),
                     vice: None,
-                    detail: "Warm and bandage him (+1 Reputation, Kindness, Captain Bram warms up).".into(),
+                    detail: "Warm and bandage him (+1 Rep, -1 Town Threat, Captain Bram warms up).".into(),
                 },
                 SceneChoice {
                     id: "cure".into(),
@@ -254,7 +265,7 @@ pub fn town_scene_for_tile(
                     dc: 12,
                     virtue: Some(Virtue::Kindness),
                     vice: None,
-                    detail: "Supernatural healing (+1 Reputation, Kindness, +10s gratitude).".into(),
+                    detail: "Supernatural healing (+1 Rep, -1 Town Threat, +10s gratitude).".into(),
                 },
                 SceneChoice {
                     id: "warm".into(),
@@ -264,7 +275,7 @@ pub fn town_scene_for_tile(
                     dc: 11,
                     virtue: Some(Virtue::Charity),
                     vice: None,
-                    detail: "Flare the ice-choked brazier (+1 Reputation, Charity).".into(),
+                    detail: "Flare the ice-choked brazier (+1 Rep, -1 Town Threat, Charity).".into(),
                 },
                 SceneChoice {
                     id: "loot".into(),
@@ -285,12 +296,12 @@ pub fn town_scene_for_tile(
             id: "town_watchpost".into(),
             title: "The Gatehouse Ledger".into(),
             speaker: "Captain Bram".into(),
-            portrait: "shop".into(),
+            portrait: "bram".into(),
             location: "town".into(),
             attitude: Attitude::Unfriendly,
             prompt: format!(
-                "Captain Bram taps the curfew bell. '{}' bells returned, and still the alleys crawl with cutpurses. State thy business.",
-                bells
+                "Captain Bram taps the curfew bell. '{}' bells returned, Town Threat {}, and still the alleys stir. State thy business.",
+                bells, town_threat
             ),
             choices: vec![
                 SceneChoice {
@@ -301,7 +312,7 @@ pub fn town_scene_for_tile(
                     dc: 14,
                     virtue: Some(Virtue::Patience),
                     vice: None,
-                    detail: "Improve Bram's Attitude and earn a Watch bounty (+12s).".into(),
+                    detail: "Improve Bram's Attitude, lower Town Threat (-1), and earn +12s.".into(),
                 },
                 SceneChoice {
                     id: "bluff".into(),
@@ -311,7 +322,7 @@ pub fn town_scene_for_tile(
                     dc: 14,
                     virtue: None,
                     vice: Some(Vice::Pride),
-                    detail: "Talk your way into the Watch armory ledger (reveals Stronghouse lock DC).".into(),
+                    detail: "Talk your way into the Watch armory ledger (+8s & Stronghouse shift tip).".into(),
                 },
                 SceneChoice {
                     id: "patrol_bounty".into(),
@@ -321,7 +332,7 @@ pub fn town_scene_for_tile(
                     dc: 0,
                     virtue: Some(Virtue::Diligence),
                     vice: None,
-                    detail: "Engage 2 Street Footpads right outside the post for a 25s bounty!".into(),
+                    detail: "Engage 2 Street Footpads right outside the post (-2 Town Threat & 25s bounty!).".into(),
                 },
             ],
             floor: 0,
@@ -332,7 +343,7 @@ pub fn town_scene_for_tile(
             id: if night { "town_alley_muggers" } else { "town_guild_alley" }.into(),
             title: if night { "Knives in Guild Alley" } else { "Vex’s Back-Alley Stall" }.into(),
             speaker: if night { "Alley Cutpurse" } else { "Vex the Fence" }.into(),
-            portrait: "bank".into(),
+            portrait: "vex".into(),
             location: "town".into(),
             attitude: if night { Attitude::Hostile } else { Attitude::Unfriendly },
             prompt: if night {
@@ -350,7 +361,7 @@ pub fn town_scene_for_tile(
                         dc: 0,
                         virtue: None,
                         vice: Some(Vice::Wrath),
-                        detail: "Real street combat against 2 Alley Cutpurses.".into(),
+                        detail: "Real street combat against 2 Alley Cutpurses (-2 Town Threat on win).".into(),
                     },
                     SceneChoice {
                         id: "intimidate_muggers".into(),
@@ -360,7 +371,7 @@ pub fn town_scene_for_tile(
                         dc: 14,
                         virtue: None,
                         vice: None,
-                        detail: "Send them scurrying into the frost (+1 Reputation, +6s dropped).".into(),
+                        detail: "Send them scurrying (-1 Town Threat, +1 Rep, +6s dropped).".into(),
                     },
                     SceneChoice {
                         id: "bluff_muggers".into(),
@@ -370,30 +381,30 @@ pub fn town_scene_for_tile(
                         dc: 13,
                         virtue: None,
                         vice: None,
-                        detail: "Scatter them without drawing blood.".into(),
+                        detail: "Scatter them without drawing blood (-1 Town Threat).".into(),
                     },
                     SceneChoice {
                         id: "stealth_muggers".into(),
-                        label: "Stealth / Acrobatics • Slip the alley".into(),
-                        skill: Some(SkillId::Stealth),
+                        label: "Acrobatics / Stealth • Slip the alley".into(),
+                        skill: Some(SkillId::Acrobatics),
                         power: None,
                         dc: 13,
                         virtue: None,
                         vice: None,
-                        detail: "Vanish around the rain barrels untouched.".into(),
+                        detail: "Vault the rain barrels and vanish untouched.".into(),
                     },
                 ]
             } else {
                 vec![
                     SceneChoice {
                         id: "fence_deal".into(),
-                        label: "Diplomacy • Trade rumors & black-market bandage".into(),
+                        label: "Diplomacy • Trade rumors & black-market gear".into(),
                         skill: Some(SkillId::Diplomacy),
                         power: None,
                         dc: 13,
                         virtue: None,
                         vice: None,
-                        detail: "Win Vex over for a free bandage and Stronghouse tip.".into(),
+                        detail: "Win Vex over for a Smoke Bomb, Bandage, and Stronghouse tip.".into(),
                     },
                     SceneChoice {
                         id: "fence_mind".into(),
@@ -432,13 +443,13 @@ pub fn town_scene_for_tile(
             choices: vec![
                 SceneChoice {
                     id: "heist_stealth".into(),
-                    label: "Stealth + Disable Device • Clean Raid".into(),
+                    label: "Disable Device • Clean Raid".into(),
                     skill: Some(SkillId::DisableDevice),
                     power: None,
                     dc: 15,
                     virtue: None,
                     vice: Some(Vice::Greed),
-                    detail: "Crack the strongbox unseen (+40 silver + 2 bandages). Combat if caught!".into(),
+                    detail: "Crack the strongbox unseen (+40s, +2 bandages, +1 Thieves' Picks). Combat if caught!".into(),
                 },
                 SceneChoice {
                     id: "heist_return".into(),
@@ -448,7 +459,7 @@ pub fn town_scene_for_tile(
                     dc: 14,
                     virtue: Some(Virtue::Charity),
                     vice: None,
-                    detail: "Slip heirlooms back to Bell-Ringer's Row (+2 Reputation, +1 Conviction, +15s reward).".into(),
+                    detail: "Return heirlooms to Bell-Ringer's Row (-2 Town Threat, +2 Rep, +15s & lifts Express Shortcut!).".into(),
                 },
                 SceneChoice {
                     id: "heist_force".into(),
@@ -469,7 +480,7 @@ pub fn town_scene_for_tile(
             id: "town_bell_row".into(),
             title: "Bell-Ringer’s Row".into(),
             speaker: "Widow Martha".into(),
-            portrait: "shrine".into(),
+            portrait: "martha".into(),
             location: "town".into(),
             attitude: Attitude::Indifferent,
             prompt: "Frosted handbells hang silent above every doorframe. Widow Martha watches you from her stoop, clutching a cracked tuning fork.".into(),
@@ -492,7 +503,7 @@ pub fn town_scene_for_tile(
                     dc: 13,
                     virtue: Some(Virtue::Diligence),
                     vice: None,
-                    detail: "Repair the bronze tines (she gifts you a warm ration & +10s).".into(),
+                    detail: "Repair the bronze tines (she gifts you hot rations, Warming Draught & +10s).".into(),
                 },
                 SceneChoice {
                     id: "arcana_bell".into(),
@@ -504,6 +515,16 @@ pub fn town_scene_for_tile(
                     vice: None,
                     detail: "Sense the harmony of the next floor (+2 Insight on next Warden!).".into(),
                 },
+                SceneChoice {
+                    id: "martha_heart".into(),
+                    label: "Heart Shaping • Warm her grieving hearth".into(),
+                    skill: None,
+                    power: Some(PowerId::HeartShaping),
+                    dc: 11,
+                    virtue: Some(Virtue::Kindness),
+                    vice: None,
+                    detail: "Supernatural solace (+2 Reputation, +1 Conviction, Warming Draught).".into(),
+                },
             ],
             floor: 0,
             hostile_kind: None,
@@ -513,11 +534,235 @@ pub fn town_scene_for_tile(
     }
 }
 
-/// Multi-dimensional Dungeon Social & Exploration Vignettes (triggered in Floors 1-20!).
-/// Examples directly requested by user: scared child who won't follow, sly treasure hunter,
-/// wounded delver, plus physical/arcane corridor obstacles so every role-path shines!
+/// Recurring Dungeon Characters (Floors 3, 6, 8, 12, 14) with persistent cross-floor memory!
+pub fn recurring_dungeon_scene(floor: usize, kestrel_stage: u8, kestrel_ally: bool) -> Option<ActiveScene> {
+    match floor {
+        3 if kestrel_stage == 0 => Some(ActiveScene {
+            id: "recurring_kestrel_1".into(),
+            title: "Kestrel, Rival Delver (Act I)".into(),
+            speaker: "Kestrel the Fox".into(),
+            portrait: "vex".into(),
+            location: "dungeon".into(),
+            attitude: Attitude::Unfriendly,
+            prompt: "A sly treasure hunter leans against a bronze pipe, tossing a stolen bell-clapper. 'Beat thee to Floor 3! Partner up for the mint vaults, or race me to the bottom?'".into(),
+            choices: vec![
+                SceneChoice {
+                    id: "kestrel_partner".into(),
+                    label: "Diplomacy • Propose an honest split".into(),
+                    skill: Some(SkillId::Diplomacy),
+                    power: None,
+                    dc: 13,
+                    virtue: Some(Virtue::Temperance),
+                    vice: None,
+                    detail: "Make Kestrel an ally (+12s, Bell marked, helps you on Floor 8 & 14!).".into(),
+                },
+                SceneChoice {
+                    id: "kestrel_outwit".into(),
+                    label: "Bluff • Send her chasing a fake vault".into(),
+                    skill: Some(SkillId::Bluff),
+                    power: None,
+                    dc: 14,
+                    virtue: None,
+                    vice: Some(Vice::Pride),
+                    detail: "Claim her stash (+20s & Alchemist's Fire), making her a fierce rival!".into(),
+                },
+                SceneChoice {
+                    id: "kestrel_pick".into(),
+                    label: "Sleight of Hand • Lift her spare Smoke Bomb".into(),
+                    skill: Some(SkillId::SleightOfHand),
+                    power: None,
+                    dc: 14,
+                    virtue: None,
+                    vice: Some(Vice::Greed),
+                    detail: "Snag +1 Smoke Bomb and +16s cleanly (duel if caught!).".into(),
+                },
+            ],
+            floor: 3,
+            hostile_kind: Some(19),
+            hostile_count: 1,
+        }),
+        6 => Some(ActiveScene {
+            id: "recurring_watch_patrol_6".into(),
+            title: "The Trapped Watchman Patrol".into(),
+            speaker: "Sergeant Aldric".into(),
+            portrait: "bram".into(),
+            location: "dungeon".into(),
+            attitude: Attitude::Indifferent,
+            prompt: "Two Hearthcross Watchmen are pinned behind a collapsed cistern ironwork grille, ice creeping up their boots. 'Captain Bram sent us after smugglers—lend a hand!'".into(),
+            choices: vec![
+                SceneChoice {
+                    id: "patrol_climb".into(),
+                    label: "Climb • Scale the frozen shaft & drop the latch".into(),
+                    skill: Some(SkillId::Climb),
+                    power: None,
+                    dc: 14,
+                    virtue: Some(Virtue::Diligence),
+                    vice: None,
+                    detail: "Free the patrol (-2 Town Threat, +2 Rep, Bram Attitude improves, +20s!).".into(),
+                },
+                SceneChoice {
+                    id: "patrol_disable".into(),
+                    label: "Disable Device • Pick the rusted sluice lock".into(),
+                    skill: Some(SkillId::DisableDevice),
+                    power: None,
+                    dc: 14,
+                    virtue: Some(Virtue::Patience),
+                    vice: None,
+                    detail: "Open the grille cleanly (-2 Town Threat, +2 Rep, +1 Antitoxin & +18s).".into(),
+                },
+                SceneChoice {
+                    id: "patrol_med".into(),
+                    label: "Medicine • Treat their hypothermia through the bars".into(),
+                    skill: Some(SkillId::Medicine),
+                    power: None,
+                    dc: 13,
+                    virtue: Some(Virtue::Kindness),
+                    vice: None,
+                    detail: "Steady them until they pry free (-1 Town Threat, +1 Rep, +1 Warming Draught).".into(),
+                },
+            ],
+            floor: 6,
+            hostile_kind: None,
+            hostile_count: 0,
+        }),
+        8 if kestrel_stage >= 1 => Some(ActiveScene {
+            id: "recurring_kestrel_2".into(),
+            title: "Kestrel at the Cistern Lock (Act II)".into(),
+            speaker: "Kestrel the Fox".into(),
+            portrait: "vex".into(),
+            location: "dungeon".into(),
+            attitude: if kestrel_ally { Attitude::Friendly } else { Attitude::Hostile },
+            prompt: if kestrel_ally {
+                "Kestrel waves from a dry arch! 'Kept my word, partner. Found a flooded cache below—help me haul it and we both walk away rich.'"
+            } else {
+                "Kestrel steps out with two hired blades. 'Still owe thee for Floor 3, delver. Drop thy coin or settle it right here!'"
+            }.into(),
+            choices: vec![
+                SceneChoice {
+                    id: "kestrel2_coop".into(),
+                    label: if kestrel_ally { "Accept split • Haul cache together" } else { "Diplomacy • Call a truce" }.into(),
+                    skill: if kestrel_ally { None } else { Some(SkillId::Diplomacy) },
+                    power: None,
+                    dc: if kestrel_ally { 0 } else { 15 },
+                    virtue: Some(Virtue::Patience),
+                    vice: None,
+                    detail: "Share +28 silver, +1 Alchemist's Fire, and Kestrel spreads good word in town (+1 Rep).".into(),
+                },
+                SceneChoice {
+                    id: "kestrel2_stealth".into(),
+                    label: "Stealth • Slip past with the prize".into(),
+                    skill: Some(SkillId::Stealth),
+                    power: None,
+                    dc: 15,
+                    virtue: None,
+                    vice: None,
+                    detail: "Evade trouble and pocket +18 silver.".into(),
+                },
+                SceneChoice {
+                    id: "kestrel2_duel".into(),
+                    label: "Draw steel • Settle the rivalry!".into(),
+                    skill: None,
+                    power: None,
+                    dc: 0,
+                    virtue: None,
+                    vice: Some(Vice::Wrath),
+                    detail: "Fight Kestrel's pair of cutpurses for +35s!".into(),
+                },
+            ],
+            floor: 8,
+            hostile_kind: Some(19),
+            hostile_count: 2,
+        }),
+        12 => Some(ActiveScene {
+            id: "recurring_barnaby_12".into(),
+            title: "Old Barnaby’s Deep Cart".into(),
+            speaker: "Old Barnaby".into(),
+            portrait: "shop".into(),
+            location: "dungeon".into(),
+            attitude: Attitude::Indifferent,
+            prompt: "Somehow a dwarven pack-peddler has hauled a brazier cart twelve floors beneath Hearthcross! 'Alchemist's Fire, Warming Draughts, hot cider—only 12 silver for a bundle!'".into(),
+            choices: vec![
+                SceneChoice {
+                    id: "barnaby_buy".into(),
+                    label: "Buy Deep Bundle (12 silver)".into(),
+                    skill: None,
+                    power: None,
+                    dc: 0,
+                    virtue: None,
+                    vice: None,
+                    detail: "Gain +1 Alchemist's Fire, +1 Warming Draught, +1 Antitoxin & +2 Bandages!".into(),
+                },
+                SceneChoice {
+                    id: "barnaby_craft".into(),
+                    label: "Craft • Repair his cracked wheel-axle".into(),
+                    skill: Some(SkillId::Craft),
+                    power: None,
+                    dc: 15,
+                    virtue: Some(Virtue::Diligence),
+                    vice: None,
+                    detail: "Fix his cart for a FREE Deep Bundle + full warmth!".into(),
+                },
+                SceneChoice {
+                    id: "barnaby_haggle".into(),
+                    label: "Diplomacy • Swap Warden tales for supplies".into(),
+                    skill: Some(SkillId::Diplomacy),
+                    power: None,
+                    dc: 15,
+                    virtue: Some(Virtue::Kindness),
+                    vice: None,
+                    detail: "Trade lore for +1 Warming Draught, +1 Smoke Bomb & Bell location!".into(),
+                },
+            ],
+            floor: 12,
+            hostile_kind: None,
+            hostile_count: 0,
+        }),
+        14 if kestrel_stage >= 1 => Some(ActiveScene {
+            id: "recurring_kestrel_3".into(),
+            title: "Kestrel’s Final Gambit (Act III)".into(),
+            speaker: "Kestrel the Fox".into(),
+            portrait: "vex".into(),
+            location: "dungeon".into(),
+            attitude: if kestrel_ally { Attitude::Helpful } else { Attitude::Unfriendly },
+            prompt: if kestrel_ally {
+                "Kestrel tosses you a frost-sealed satchel before the Forge threshold. 'Too cold past fourteen for my blood. Take my stash and ring that twentieth bell for Hearthcross!'"
+            } else {
+                "Kestrel sits exhausted by a dead brazier, shivering. 'Alright, alright—the deep floors win. Share a little warmth and I'll give thee every map note I drew.'"
+            }.into(),
+            choices: vec![
+                SceneChoice {
+                    id: "kestrel3_gift".into(),
+                    label: if kestrel_ally { "Accept partner's cache" } else { "Share warmth & escort her to lift" }.into(),
+                    skill: None,
+                    power: None,
+                    dc: 0,
+                    virtue: Some(Virtue::Charity),
+                    vice: None,
+                    detail: "+35 silver, +1 Alchemist's Fire, +1 Warming Draught, +2 Rep & maps Floor 14!".into(),
+                },
+                SceneChoice {
+                    id: "kestrel3_truth".into(),
+                    label: "Sense Motive / Mind Probe • Ask about the Last Kobold".into(),
+                    skill: Some(SkillId::SenseMotive),
+                    power: None,
+                    dc: 14,
+                    virtue: Some(Virtue::Humility),
+                    vice: None,
+                    detail: "Learn the Kobold King's secret (+2 Insight & +1 Conviction + 25s).".into(),
+                },
+            ],
+            floor: 14,
+            hostile_kind: None,
+            hostile_count: 0,
+        }),
+        _ => None,
+    }
+}
+
+/// Multi-dimensional Dungeon Social & Exploration Vignettes (Floors 1-20!).
+/// Cleanly exercises ALL 21 skills (including Swim, Jump, Climb, Craft, Perform, Survival, Arcana, DisableDevice).
 pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
-    match variant % 4 {
+    match variant % 5 {
         0 => ActiveScene {
             id: format!("dungeon_lost_child_{floor}"),
             title: "The Scared Child".into(),
@@ -535,7 +780,17 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
                     dc: 12 + (floor as i32 / 4),
                     virtue: Some(Virtue::Kindness),
                     vice: None,
-                    detail: "Lead Mara safely to the lift (+1 Reputation, Kindness, +12s banked gratitude).".into(),
+                    detail: "Lead Mara safely to the lift (+1 Rep, Kindness, +12s banked gratitude).".into(),
+                },
+                SceneChoice {
+                    id: "calm_perform".into(),
+                    label: "Perform • Sing a Hearthcross lullaby".into(),
+                    skill: Some(SkillId::Perform),
+                    power: None,
+                    dc: 11 + (floor as i32 / 4),
+                    virtue: Some(Virtue::Kindness),
+                    vice: None,
+                    detail: "Soothe her fear with song (+1 Rep, +1 Conviction, +12s banked).".into(),
                 },
                 SceneChoice {
                     id: "calm_light".into(),
@@ -545,7 +800,7 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
                     dc: 11,
                     virtue: Some(Virtue::Charity),
                     vice: None,
-                    detail: "Warm light calms her instantly (+1 Reputation, Charity, reveals nearby halls).".into(),
+                    detail: "Warm light calms her instantly (+1 Rep, Charity, reveals nearby halls).".into(),
                 },
                 SceneChoice {
                     id: "calm_ration".into(),
@@ -555,7 +810,7 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
                     dc: 0,
                     virtue: Some(Virtue::Charity),
                     vice: None,
-                    detail: "Spend 1 Food to win her trust without rolling (+1 Reputation, Charity).".into(),
+                    detail: "Spend 1 Food to win her trust without rolling (+1 Rep, Charity).".into(),
                 },
                 SceneChoice {
                     id: "leave_child".into(),
@@ -603,7 +858,7 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
                 },
                 SceneChoice {
                     id: "hunter_sleight".into(),
-                    label: "Sleight of Hand / Stealth • Lift his coffer key".into(),
+                    label: "Sleight of Hand • Lift his coffer key".into(),
                     skill: Some(SkillId::SleightOfHand),
                     power: None,
                     dc: 14 + (floor as i32 / 4),
@@ -643,7 +898,7 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
                     dc: 13,
                     virtue: Some(Virtue::Kindness),
                     vice: None,
-                    detail: "Save him! Learn the Warden's blind spot (+4 next attack, Kindness, +1 Rep).".into(),
+                    detail: "Save him! Learn the Warden's blind spot (+2 Insight, Kindness, +1 Rep).".into(),
                 },
                 SceneChoice {
                     id: "delver_cure".into(),
@@ -653,7 +908,7 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
                     dc: 12,
                     virtue: Some(Virtue::Kindness),
                     vice: None,
-                    detail: "Full recovery (+4 next attack, reveals Bell on map, Kindness).".into(),
+                    detail: "Full recovery (+2 Insight, reveals Bell on map, Kindness).".into(),
                 },
                 SceneChoice {
                     id: "delver_rob".into(),
@@ -670,7 +925,7 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
             hostile_kind: None,
             hostile_count: 0,
         },
-        _ => ActiveScene {
+        3 => ActiveScene {
             id: format!("dungeon_broken_span_{floor}"),
             title: "The Sunken Vault Niche".into(),
             speaker: "Cracked Archway".into(),
@@ -680,8 +935,18 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
             prompt: "Across a narrow chasm of black water sits an ancient bell-founder's strongbox, its iron latch crusted with rime.".into(),
             choices: vec![
                 SceneChoice {
+                    id: "span_jump".into(),
+                    label: "Jump / Acrobatics • Leap the icy chasm".into(),
+                    skill: Some(SkillId::Jump),
+                    power: None,
+                    dc: 12 + (floor as i32 / 5),
+                    virtue: Some(Virtue::Diligence),
+                    vice: None,
+                    detail: "Clear the gap cleanly (+18 silver + 1 Alchemist's Fire).".into(),
+                },
+                SceneChoice {
                     id: "span_climb".into(),
-                    label: "Climb / Jump • Cross the slick stone ledge".into(),
+                    label: "Climb • Traverse the slick stone wall".into(),
                     skill: Some(SkillId::Climb),
                     power: None,
                     dc: 13 + (floor as i32 / 5),
@@ -712,6 +977,60 @@ pub fn dungeon_social_scene(floor: usize, variant: usize) -> ActiveScene {
                 SceneChoice {
                     id: "span_skip".into(),
                     label: "Leave it • Keep moving".into(),
+                    skill: None,
+                    power: None,
+                    dc: 0,
+                    virtue: None,
+                    vice: None,
+                    detail: "No risk, no time lost.".into(),
+                },
+            ],
+            floor,
+            hostile_kind: None,
+            hostile_count: 0,
+        },
+        _ => ActiveScene {
+            id: format!("dungeon_flooded_cistern_{floor}"),
+            title: "The Submerged Bell-Relic".into(),
+            speaker: "Flooded Sluice".into(),
+            portrait: "shrine".into(),
+            location: "dungeon".into(),
+            attitude: Attitude::Indifferent,
+            prompt: "Through crystal-clear freezing cistern water, a bronze offering-coffer glints beside an old smith's forge-plate.".into(),
+            choices: vec![
+                SceneChoice {
+                    id: "cistern_swim".into(),
+                    label: "Swim • Plunge in and haul the coffer".into(),
+                    skill: Some(SkillId::Swim),
+                    power: None,
+                    dc: 12 + (floor as i32 / 5),
+                    virtue: Some(Virtue::Diligence),
+                    vice: None,
+                    detail: "Retrieve +22 silver and 1 Warming Draught (-10 heat on fail).".into(),
+                },
+                SceneChoice {
+                    id: "cistern_craft".into(),
+                    label: "Craft • Temper thy weapon on the blue anvil-stone".into(),
+                    skill: Some(SkillId::Craft),
+                    power: None,
+                    dc: 13 + (floor as i32 / 5),
+                    virtue: Some(Virtue::Patience),
+                    vice: None,
+                    detail: "Hone a razor edge (+2 Insight on next duel & +12 silver).".into(),
+                },
+                SceneChoice {
+                    id: "cistern_survival".into(),
+                    label: "Survival • Divert the icy current cleanly".into(),
+                    skill: Some(SkillId::Survival),
+                    power: None,
+                    dc: 12 + (floor as i32 / 5),
+                    virtue: None,
+                    vice: None,
+                    detail: "Drain the alcove safely (+16s & restores +20 heat).".into(),
+                },
+                SceneChoice {
+                    id: "span_skip".into(),
+                    label: "Keep boots dry • Move on".into(),
                     skill: None,
                     power: None,
                     dc: 0,

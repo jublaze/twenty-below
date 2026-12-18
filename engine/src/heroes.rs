@@ -3,70 +3,32 @@ use crate::paths::{
     Background, Feature, PathId, Role, SaveKind, SkillId, Vice, Virtue, ALL_SKILLS,
     BONUS_SKILL_CHOICES, HUMAN_BONUS_FEATS,
 };
-use crate::powers::{effective_power_rank, CastingState, PowerId, ALL_POWERS};
-use crate::rules::{Attitude, RollRecord};
+use crate::powers::{effective_power_rank_for_path, CastingState, PowerId, ALL_POWERS};
+use crate::rules::{Attitude, InitiativeInfo, RollRecord};
 use crate::social::{default_residents, ActiveScene, ResidentId, ResidentState};
 
-// True20 Revised hero creation, six Trungeon-anchored role-paths,
-// six backgrounds, twenty live skills, Nature (Virtue & Vice), and silver economy.
+// True20 Revised + Fantasy Paths hero creation, 11 role-paths,
+// 6 backgrounds, 21 live skills, Nature (Virtue & Vice), consumables belt,
+// branching milestone picks, Ironbell challenge mode, and Hearthcross town loop.
 
 pub const RELICS: [(&str, &str); 20] = [
-    (
-        "Saint’s brass compass",
-        "Its needle points to the bell. Even through stone.",
-    ),
-    (
-        "Widow’s ice cleats",
-        "Someone etched two sets of initials in the iron.",
-    ),
-    (
-        "The choir’s little eye",
-        "It blinks whenever thou singest off key.",
-    ),
-    (
-        "Bellfounder’s clasp",
-        "The clasp is still hot. The forge died ages ago.",
-    ),
-    (
-        "The moon’s lost penny",
-        "On one side, a king. On the other, his debts.",
-    ),
-    (
-        "Thread of summer",
-        "Sunlight leaks from the end of the spool.",
-    ),
-    (
-        "The tooth of the mill",
-        "It still bites. Handle by the blunt end.",
-    ),
+    ("Saint’s brass compass", "Its needle points to the bell. Even through stone."),
+    ("Widow’s ice cleats", "Someone etched two sets of initials in the iron."),
+    ("The choir’s little eye", "It blinks whenever thou singest off key."),
+    ("Bellfounder’s clasp", "The clasp is still hot. The forge died ages ago."),
+    ("The moon’s lost penny", "On one side, a king. On the other, his debts."),
+    ("Thread of summer", "Sunlight leaks from the end of the spool."),
+    ("The tooth of the mill", "It still bites. Handle by the blunt end."),
     ("Glass slippers", "Each step sounds like a tiny toast."),
-    (
-        "A sailor’s wedding band",
-        "Hold it to thy ear. Hear the tide come in.",
-    ),
+    ("A sailor’s wedding band", "Hold it to thy ear. Hear the tide come in."),
     ("The hollow heart", "Thy pulse now has an echo."),
-    (
-        "Stag of the first snow",
-        "A crown of antlers grows across the metal.",
-    ),
-    (
-        "The baker’s banner",
-        "It smells of hot bread and very bad ideas.",
-    ),
+    ("Stag of the first snow", "A crown of antlers grows across the metal."),
+    ("The baker’s banner", "It smells of hot bread and very bad ideas."),
     ("A lightning rod", "Thunder follows, three rooms late."),
     ("Two left feet", "They fit. Best ask no questions."),
-    (
-        "A ring of keys",
-        "Only one key. Only one door left to find.",
-    ),
-    (
-        "The queen’s last scale",
-        "A tiny dragon sleeps inside the silver.",
-    ),
-    (
-        "The butcher’s plate",
-        "Its edge has turned a hundred blades.",
-    ),
+    ("A ring of keys", "Only one key. Only one door left to find."),
+    ("The queen’s last scale", "A tiny dragon sleeps inside the silver."),
+    ("The butcher’s plate", "Its edge has turned a hundred blades."),
     ("The moth king’s shroud", "Somehow, there is no hole in it."),
     ("A shard of dawn", "Thy shadow jumps back a pace."),
     ("Boots of the last watch", "They remember every step home."),
@@ -83,91 +45,52 @@ pub const FEATS: [&str; 6] = [
 
 pub const KEYS: [&str; 6] = ["weapon", "boots", "ring", "armor", "shield", "cloak"];
 
-const KIT: [[&str; 5]; 9] = [
-    // 0: Warrior Swords
-    [
-        "Short sword",
-        "Arming sword",
-        "Falchion",
-        "Sun steel",
-        "Sword of the watch",
-    ],
+const KIT: [[&str; 5]; 14] = [
+    // 0: Fighter / Defender Swords
+    ["Short sword", "Arming sword", "Falchion", "Sun steel", "Sword of the watch"],
     // 1: Boots
-    [
-        "Bare feet",
-        "Trail boots",
-        "Grip soles",
-        "Wyrmhide boots",
-        "Seven-league boots",
-    ],
+    ["Bare feet", "Trail boots", "Grip soles", "Wyrmhide boots", "Seven-league boots"],
     // 2: Rings
-    [
-        "No ring",
-        "Tin signet",
-        "Moonstone ring",
-        "Eye of glass",
-        "Band of the North",
-    ],
+    ["No ring", "Tin signet", "Moonstone ring", "Eye of glass", "Band of the North"],
     // 3: Armor
     ["Clothes", "Leather", "Mail", "Brigandine", "Star plate"],
     // 4: Shields
-    [
-        "No shield",
-        "Buckler",
-        "Kite shield",
-        "Tower shield",
-        "Winter gate",
-    ],
+    ["No shield", "Buckler", "Kite shield", "Tower shield", "Winter gate"],
     // 5: Cloaks
-    [
-        "No cloak",
-        "Wool cloak",
-        "Fur mantle",
-        "Court mantle",
-        "Royal ermine",
-    ],
+    ["No cloak", "Wool cloak", "Fur mantle", "Court mantle", "Royal ermine"],
     // 6: Wizard Staves
-    [
-        "Ash staff",
-        "Yew staff",
-        "Copper crook",
-        "Staff of sparks",
-        "Starfall staff",
-    ],
+    ["Ash staff", "Yew staff", "Copper crook", "Staff of sparks", "Starfall staff"],
     // 7: Cleric Maces
-    [
-        "Ash mace",
-        "Iron flanged mace",
-        "Bell-brass mace",
-        "Sunlit morningstar",
-        "Censer of Dawn",
-    ],
-    // 8: Expert Daggers / Stilettos
-    [
-        "Belt dagger",
-        "Misericorde",
-        "Glass stiletto",
-        "Whisper blade",
-        "Shadowfang",
-    ],
+    ["Ash mace", "Iron flanged mace", "Bell-brass mace", "Sunlit morningstar", "Censer of Dawn"],
+    // 8: Thief / Assassin Daggers
+    ["Belt dagger", "Misericorde", "Glass stiletto", "Whisper blade", "Shadowfang"],
+    // 9: Frost-Reaver (Barbarian) Axes
+    ["Iron handaxe", "Bearded axe", "Rime greataxe", "Glacier cleaver", "Winterfang"],
+    // 10: Bell-Knight (Paladin) Oath-Blades
+    ["Oath blade", "Belfry longsword", "Sanctified claymore", "Dawnbringer", "Bell-Keeper's Edge"],
+    // 11: Frost-Strider (Ranger) Bows
+    ["Yew bow", "Horn recurve", "Frost-ash longbow", "Gale-string bow", "Starlight bow"],
+    // 12: Mind-Seer (Psion) Psi-Orbs
+    ["Quartz focus", "Amethyst orb", "Astral prism", "Third-Eye sphere", "Crown of Echoes"],
+    // 13: Bell-Skald (Bard) Battle-Lutes
+    ["Pine lute", "Bell-bronze cittern", "Silver-strung lute", "Hearthcross harp", "Choir-Master's Lute"],
 ];
 
 const WIZARD_ARMOR: [[&str; 5]; 2] = [
-    [
-        "Clothes",
-        "Padded robe",
-        "Silk ward",
-        "Frostweave",
-        "Dragon silk",
-    ],
-    [
-        "No ward",
-        "Rune disc",
-        "Mirror disc",
-        "Astral seal",
-        "Moon aegis",
-    ],
+    ["Clothes", "Padded robe", "Silk ward", "Frostweave", "Dragon silk"],
+    ["No ward", "Rune disc", "Mirror disc", "Astral seal", "Moon aegis"],
 ];
+
+/// True20 Alchemical & Adventuring Consumables Belt
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Consumables {
+    pub alchemists_fire: i32,
+    pub antitoxin: i32,
+    pub warming_draught: i32,
+    pub thieves_picks: i32,
+    pub smoke_bomb: i32,
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -205,6 +128,24 @@ pub struct Hero {
     pub stronghouse_raided: bool,
     pub rolls: Vec<RollRecord>,
     pub risk_since_payday: bool,
+    // === Twenty Below 3.0 Additions (all #[serde(default)] for full save compatibility) ===
+    pub ironbell: bool,
+    pub milestone_picks: Vec<(i32, Feature)>,
+    pub consumables: Consumables,
+    pub town_threat: i32,
+    pub peddler_exposed: bool,
+    pub muggings_stopped: u32,
+    pub kestrel_stage: u8,
+    pub kestrel_ally: bool,
+    pub antitoxin_until: u64,
+    pub raging_rounds: i32,
+    pub rage_fatigued: bool,
+    pub inspire_bonus: i32,
+    pub smite_primed: bool,
+    pub setup_bonus: i32,
+    pub duel_round: u32,
+    pub initiative: InitiativeInfo,
+    pub busked_today: bool,
 }
 
 impl Default for Hero {
@@ -215,32 +156,40 @@ impl Default for Hero {
 
 impl Hero {
     pub fn start(wizard: bool) -> Self {
-        Self::for_path(if wizard {
-            PathId::Wizard
-        } else {
-            PathId::Fighter
-        })
+        Self::for_path(if wizard { PathId::Wizard } else { PathId::Fighter })
     }
 
     pub fn for_path(path: PathId) -> Self {
+        let mut consumables = Consumables {
+            warming_draught: 1,
+            ..Default::default()
+        };
+        if matches!(path, PathId::Thief | PathId::Assassin | PathId::Bard) {
+            consumables.thieves_picks = 1;
+            consumables.smoke_bomb = 1;
+        } else if matches!(path, PathId::Fighter | PathId::Barbarian | PathId::BellKnight | PathId::Ranger) {
+            consumables.alchemists_fire = 1;
+        } else {
+            consumables.antitoxin = 1;
+        }
         Self {
             path,
             background: Background::Human,
             virtue: match path {
-                PathId::Cleric => Virtue::Kindness,
-                PathId::Defender => Virtue::Patience,
-                PathId::Fighter => Virtue::Diligence,
-                PathId::Wizard => Virtue::Humility,
-                PathId::Thief => Virtue::Charity,
+                PathId::Cleric | PathId::BellKnight => Virtue::Kindness,
+                PathId::Defender | PathId::Ranger => Virtue::Patience,
+                PathId::Fighter | PathId::Barbarian => Virtue::Diligence,
+                PathId::Wizard | PathId::Psion => Virtue::Humility,
+                PathId::Thief | PathId::Bard => Virtue::Charity,
                 PathId::Assassin => Virtue::Temperance,
             },
             vice: match path {
                 PathId::Thief => Vice::Greed,
                 PathId::Assassin => Vice::Envy,
-                PathId::Fighter => Vice::Wrath,
-                PathId::Wizard => Vice::Pride,
-                PathId::Defender => Vice::Sloth,
-                PathId::Cleric => Vice::Pride,
+                PathId::Fighter | PathId::Barbarian => Vice::Wrath,
+                PathId::Wizard | PathId::Psion | PathId::Cleric | PathId::BellKnight => Vice::Pride,
+                PathId::Defender | PathId::Ranger => Vice::Sloth,
+                PathId::Bard => Vice::Lust,
             },
             ability: path.suggested_abilities(),
             feat: 0,
@@ -271,6 +220,23 @@ impl Hero {
             stronghouse_raided: false,
             rolls: Vec::new(),
             risk_since_payday: true,
+            ironbell: false,
+            milestone_picks: Vec::new(),
+            consumables,
+            town_threat: 6,
+            peddler_exposed: false,
+            muggings_stopped: 0,
+            kestrel_stage: 0,
+            kestrel_ally: false,
+            antitoxin_until: 0,
+            raging_rounds: 0,
+            rage_fatigued: false,
+            inspire_bonus: 0,
+            smite_primed: false,
+            setup_bonus: 0,
+            duel_round: 0,
+            initiative: InitiativeInfo::default(),
+            busked_today: false,
         }
     }
 
@@ -290,34 +256,19 @@ impl Hero {
                 .all(|n| (0..=4).contains(n))
     }
 
-    /// Supports both 1.2 8-field format (`a0..a5,feat,skill`) and
-    /// 2.0 11-field format (`a0..a5,feat,skill,bg_idx,virtue_idx,vice_idx`).
+    /// Supports 8-field (1.2), 11-field (2.0), and 12-field (3.0 with trailing `ironbell` 0/1) formats!
     pub fn custom_path(path: PathId, choice: &str) -> Option<Self> {
         Self::draft_path(path, choice).filter(Self::valid)
     }
 
     #[allow(dead_code)]
     pub fn custom(wizard: bool, choice: &str) -> Option<Self> {
-        Self::custom_path(
-            if wizard {
-                PathId::Wizard
-            } else {
-                PathId::Fighter
-            },
-            choice,
-        )
+        Self::custom_path(if wizard { PathId::Wizard } else { PathId::Fighter }, choice)
     }
 
     #[allow(dead_code)]
     pub fn draft(wizard: bool, choice: &str) -> Option<Self> {
-        Self::draft_path(
-            if wizard {
-                PathId::Wizard
-            } else {
-                PathId::Fighter
-            },
-            choice,
-        )
+        Self::draft_path(if wizard { PathId::Wizard } else { PathId::Fighter }, choice)
     }
 
     pub fn draft_path(path: PathId, choice: &str) -> Option<Self> {
@@ -326,10 +277,9 @@ impl Hero {
             .map(str::parse::<i32>)
             .collect::<Result<Vec<_>, _>>()
             .ok()?;
-        if v.len() != 8 && v.len() != 11 {
+        if !matches!(v.len(), 8 | 11 | 12) {
             return None;
         }
-        // In v1.2/2.0 standard point buy, raw scores are 0..=5 (before racial mods)
         if v[..6].iter().any(|x| !(0..=5).contains(x)) {
             return None;
         }
@@ -344,13 +294,16 @@ impl Hero {
         hero.ability.copy_from_slice(&v[..6]);
         hero.feat = v[6] as usize;
         hero.bonus_skill = v[7] as usize;
-        if v.len() == 11 {
+        if v.len() >= 11 {
             let bg = usize::try_from(v[8]).ok()?;
             let vi = usize::try_from(v[9]).ok()?;
             let vc = usize::try_from(v[10]).ok()?;
             hero.background = *crate::paths::ALL_BACKGROUNDS.get(bg)?;
             hero.virtue = *crate::paths::ALL_VIRTUES.get(vi)?;
             hero.vice = *crate::paths::ALL_VICES.get(vc)?;
+        }
+        if v.len() == 12 {
+            hero.ironbell = v[11] != 0;
         }
         hero.valid_draft().then_some(hero)
     }
@@ -375,19 +328,22 @@ impl Game {
         a[5] += (self.cloak - 2).max(0);
         // Active Enhance Ability boosts path's primary ability by +2
         if self.hero.casting.enhance_active(self.minutes) {
-            let key = match self.hero.path {
-                PathId::Fighter | PathId::Defender => 0,
-                PathId::Wizard => 3,
-                PathId::Cleric => 4,
-                PathId::Thief | PathId::Assassin => 1,
-            };
-            a[key] += 2;
+            a[self.hero.path.primary_ability_index()] += 2;
+        }
+        // Frost-Reaver active Rage boosts STR & CON!
+        if self.hero.raging_rounds > 0 {
+            let r_bonus = 2 + (self.feature_count(Feature::Rage) - 1) / 2;
+            a[0] += r_bonus;
+            a[2] += r_bonus;
         }
         a
     }
 
     pub fn features(&self) -> Vec<Feature> {
-        let mut list = self.hero.path.features_at_level(self.level);
+        let mut list = self
+            .hero
+            .path
+            .features_at_level_with_picks(self.level, &self.hero.milestone_picks);
         if self.hero.background == Background::Human {
             if let Some(&f) = HUMAN_BONUS_FEATS.get(self.hero.feat) {
                 list.push(f);
@@ -427,14 +383,20 @@ impl Game {
     }
 
     pub fn power_bonus(&self, power: PowerId) -> i32 {
-        let rank = effective_power_rank(self.role(), self.level);
+        let rank = effective_power_rank_for_path(self.hero.path, self.level);
         let key = self.scores()[self.hero.path.power_ability_index()];
         let focus = match power {
             PowerId::Cure if self.has_feature(Feature::SupernaturalFocusCure) => 3,
             PowerId::ElementalBlast if self.has_feature(Feature::SupernaturalFocusBlast) => 3,
+            PowerId::PsychicBlast if self.has_feature(Feature::SupernaturalFocusPsychicBlast) => 3,
             _ => 0,
         };
-        rank + key + focus - self.health.penalty() - self.fatigue
+        let conc_help = if self.health.wounds > 0 && self.known_skills().contains(&SkillId::Concentration) {
+            1
+        } else {
+            0
+        };
+        rank + key + focus + conc_help - self.health.penalty() - self.fatigue
     }
 
     pub fn power_save_dc(&self) -> i32 {
@@ -445,11 +407,7 @@ impl Game {
 
     pub fn known_skills(&self) -> Vec<SkillId> {
         let mut out: Vec<SkillId> = self.hero.path.starting_skills().to_vec();
-        // Human & Orig'kar receive one elective bonus trained skill
-        if matches!(
-            self.hero.background,
-            Background::Human | Background::Origkar
-        ) {
+        if matches!(self.hero.background, Background::Human | Background::Origkar) {
             if let Some(&s) = BONUS_SKILL_CHOICES.get(self.hero.bonus_skill) {
                 if !out.contains(&s) {
                     out.push(s);
@@ -496,21 +454,58 @@ impl Game {
             SkillId::Diplomacy if self.has_feature(Feature::SkillFocusDiplomacy) => 3,
             _ => 0,
         };
-        let extra = match skill {
-            SkillId::Notice if self.has_feature(Feature::LightSleeper) => 4,
-            SkillId::Stealth if self.has_feature(Feature::HideInPlainSight) => 4,
-            SkillId::Diplomacy | SkillId::GatherInfo
-                if self.depth == 0 && self.has_feature(Feature::Connected) =>
-            {
-                2
+        let mut extra = 0;
+        match skill {
+            SkillId::Notice => {
+                if self.has_feature(Feature::LightSleeper) { extra += 4; }
+                if self.has_feature(Feature::Familiar) { extra += 2; }
+                extra += self.feature_count(Feature::FavoredOpponent);
             }
-            SkillId::Diplomacy | SkillId::SenseMotive
-                if self.hero.casting.mind_active(self.minutes) =>
-            {
-                4
+            SkillId::Stealth => {
+                if self.has_feature(Feature::HideInPlainSight) { extra += 4; }
+                if self.has_feature(Feature::Trackless) { extra += 3; }
             }
-            _ => 0,
-        };
+            SkillId::Survival => {
+                if self.has_feature(Feature::Track) { extra += 3; }
+                if self.has_feature(Feature::Trailblazer) { extra += 2; }
+            }
+            SkillId::Acrobatics => {
+                if self.has_feature(Feature::Trailblazer) { extra += 2; }
+            }
+            SkillId::EscapeArtist => {
+                if self.has_feature(Feature::ImprovedSpeed) { extra += 2; }
+            }
+            SkillId::DisableDevice => {
+                if self.hero.consumables.thieves_picks > 0 { extra += 2; }
+            }
+            SkillId::Diplomacy => {
+                if self.depth == 0 && self.has_feature(Feature::Connected) { extra += 2; }
+                if self.has_feature(Feature::Attractive) { extra += 2; }
+                if self.has_feature(Feature::SuggestionFeat) { extra += 2; }
+                if self.hero.casting.mind_active(self.minutes) { extra += 4; }
+            }
+            SkillId::Bluff => {
+                if self.has_feature(Feature::Attractive) { extra += 2; }
+                if self.hero.casting.mind_active(self.minutes) { extra += 2; }
+            }
+            SkillId::GatherInfo => {
+                if self.depth == 0 && self.has_feature(Feature::Connected) { extra += 2; }
+                if self.has_feature(Feature::WellInformed) { extra += 3; }
+                if self.has_feature(Feature::EideticMemory) { extra += 2; }
+            }
+            SkillId::Arcana => {
+                if self.has_feature(Feature::WellInformed) { extra += 3; }
+                if self.has_feature(Feature::EideticMemory) { extra += 2; }
+            }
+            SkillId::Search => {
+                if self.has_feature(Feature::EideticMemory) { extra += 2; }
+            }
+            SkillId::SenseMotive => {
+                if self.hero.casting.mind_active(self.minutes) { extra += 4; }
+                if self.has_feature(Feature::HeartReading) { extra += 2; }
+            }
+            _ => {}
+        }
         ranks + abil + bg + focus + extra
     }
 
@@ -543,53 +538,58 @@ impl Game {
     }
 
     pub fn combat_base(&self) -> i32 {
-        self.role().combat_bonus(self.level)
+        self.hero.path.combat_bonus(self.level)
     }
 
     fn lucky_bonus(&self) -> i32 {
-        if self.hero.background == Background::Haffin && self.scores()[5] >= 1 {
-            self.scores()[5]
+        let haffin = self.hero.background == Background::Haffin && self.scores()[5] >= 1;
+        let feat_lucky = self.has_feature(Feature::Lucky);
+        if haffin || feat_lucky {
+            self.scores()[5].max(if feat_lucky { 1 } else { 0 })
         } else {
             0
         }
     }
 
     pub fn fort(&self) -> i32 {
-        let base = if self.hero.path.good_save() == SaveKind::Fortitude {
-            Role::good_save_base(self.level)
-        } else {
-            Role::normal_save_base(self.level)
-        };
+        let base = self.hero.path.save_base(self.level, SaveKind::Fortitude);
+        let anti = if self.hero.antitoxin_until > self.minutes { 3 } else { 0 };
         self.scores()[2]
             + base
             + 2 * i32::from(self.has_feature(Feature::GreatFortitude))
             + self.lucky_bonus()
+            + self.hero.inspire_bonus
+            + anti
             + self.training[1] / 2
     }
 
     pub fn reflex(&self) -> i32 {
-        let base = if self.hero.path.good_save() == SaveKind::Reflex {
-            Role::good_save_base(self.level)
-        } else {
-            Role::normal_save_base(self.level)
-        };
+        let base = self.hero.path.save_base(self.level, SaveKind::Reflex);
+        let fam = i32::from(self.has_feature(Feature::Familiar)) * 2;
+        let spd = i32::from(self.has_feature(Feature::ImprovedSpeed)) * 2;
         self.scores()[1]
             + base
             + 2 * i32::from(self.has_feature(Feature::LightningReflexes))
+            + fam
+            + spd
             + self.lucky_bonus()
+            + self.hero.inspire_bonus
             + self.hero.boots
     }
 
     pub fn will(&self) -> i32 {
-        let base = if self.hero.path.good_save() == SaveKind::Will {
-            Role::good_save_base(self.level)
-        } else {
-            Role::normal_save_base(self.level)
-        };
+        let base = self.hero.path.save_base(self.level, SaveKind::Will);
+        let ded = i32::from(self.has_feature(Feature::Dedicated));
+        let rage_will = if self.hero.raging_rounds > 0 { 2 } else { 0 };
+        let pshield = if self.hero.casting.psychic_shield_active(self.minutes) { 3 } else { 0 };
         self.scores()[4]
             + base
             + 2 * i32::from(self.has_feature(Feature::IronWill))
+            + ded
+            + rage_will
+            + pshield
             + self.lucky_bonus()
+            + self.hero.inspire_bonus
             + (self.training[2] + 1) / 2
             + self.hero.ring
     }
@@ -605,11 +605,15 @@ impl Game {
     pub fn defence(&self) -> i32 {
         let small = if self.hero.background.is_small() { 1 } else { 0 };
         let dodge = self.feature_count(Feature::DodgeFocus);
-        let ward = if self.hero.casting.ward_active(self.minutes) {
-            3
+        // True20 Canny Dodge (WIS): adds positive WIS to Defense when lightly armored (armor <= 1)
+        let canny = if self.has_feature(Feature::CannyDodge) && self.armor <= 1 {
+            self.scores()[4].max(0)
         } else {
             0
         };
+        let ward = if self.hero.casting.ward_active(self.minutes) { 3 } else { 0 };
+        let pshield = if self.hero.casting.psychic_shield_active(self.minutes) { 3 } else { 0 };
+        let rage_pen = if self.hero.raging_rounds > 0 { 2 } else { 0 };
         let fat_pen = if self.has_feature(Feature::Tireless) {
             self.fatigue / 2
         } else {
@@ -617,24 +621,48 @@ impl Game {
         };
         10 + self.combat_base()
             + self.scores()[1]
+            + canny
             + small
             + self.hero.shield
             + dodge
-            + ward
+            + ward.max(pshield)
             + self.training[1] / 2
+            - rage_pen
             - self.health.penalty()
             - fat_pen
+    }
+
+    pub fn initiative_bonus(&self) -> i32 {
+        let imp = i32::from(self.has_feature(Feature::ImprovedInitiative)) * 4;
+        let seize = i32::from(self.has_feature(Feature::SeizeInitiative)) * 4;
+        let qd = i32::from(self.has_feature(Feature::QuickDraw)) * 2;
+        let sense = i32::from(self.has_feature(Feature::SenseMinds)) * 4;
+        self.scores()[1] + imp + seize + qd + sense
     }
 
     pub fn attack(&self) -> i32 {
         let small = if self.hero.background.is_small() { 1 } else { 0 };
         let abil = match self.hero.path {
-            PathId::Fighter | PathId::Defender => self.scores()[0].max(self.scores()[1]),
+            PathId::Fighter | PathId::Defender | PathId::Barbarian | PathId::BellKnight => {
+                self.scores()[0].max(self.scores()[1])
+            }
             PathId::Cleric => self.scores()[0].max(self.scores()[4]),
-            PathId::Wizard | PathId::Thief | PathId::Assassin => self.scores()[1],
+            PathId::Psion | PathId::Bard => self.scores()[1].max(self.scores()[5]),
+            PathId::Wizard | PathId::Ranger | PathId::Thief | PathId::Assassin => self.scores()[1],
         };
         let focus = i32::from(self.has_feature(Feature::AttackFocus))
             + i32::from(self.has_feature(Feature::GreaterAttackFocus));
+        let archery = i32::from(self.has_feature(Feature::PointBlankShot))
+            + i32::from(self.has_feature(Feature::FarShot))
+            + i32::from(self.has_feature(Feature::PreciseShot) && !self.foes.is_empty());
+        let fav = self.feature_count(Feature::FavoredOpponent);
+        let sup_wpn = if self.hero.casting.weapon_active(self.minutes)
+            && self.knows_power(PowerId::SupernaturalWeapon)
+        {
+            2
+        } else {
+            0
+        };
         let fat_pen = if self.has_feature(Feature::Tireless) {
             self.fatigue / 2
         } else {
@@ -644,6 +672,10 @@ impl Game {
             + abil
             + small
             + focus
+            + archery
+            + fav
+            + sup_wpn
+            + self.hero.inspire_bonus
             + self.weapon / 2
             + (self.training[0] + 2) / 3
             - self.health.penalty()
@@ -654,19 +686,28 @@ impl Game {
         let spec = i32::from(self.has_feature(Feature::AttackSpecialization))
             + i32::from(self.has_feature(Feature::GreaterAttackSpecialization));
         let elem = if self.hero.casting.weapon_active(self.minutes) {
-            2
+            if self.knows_power(PowerId::SupernaturalWeapon) { 3 } else { 2 }
         } else {
             0
         };
+        let psi_wpn = if self.hero.casting.psychic_weapon_active(self.minutes) { 3 } else { 0 };
+        let fav = self.feature_count(Feature::FavoredOpponent);
+        let pbs = i32::from(self.has_feature(Feature::PointBlankShot));
         let str_or_finesse = match self.hero.path {
-            PathId::Thief | PathId::Assassin => self.scores()[0].max(self.scores()[1] / 2),
+            PathId::Thief | PathId::Assassin | PathId::Ranger => {
+                self.scores()[0].max(self.scores()[1] / 2)
+            }
+            PathId::Psion | PathId::Bard => self.scores()[0].max(self.scores()[5] / 2),
             _ => self.scores()[0],
         };
         self.hero.path.base_weapon_damage()
             + str_or_finesse
             + self.weapon
             + spec
-            + elem
+            + elem.max(psi_wpn)
+            + fav
+            + pbs
+            + self.hero.inspire_bonus
             + self.training[0] / 3
     }
 
@@ -680,7 +721,7 @@ impl Game {
     }
 
     pub fn max_conviction(&self) -> i32 {
-        3 + (self.level - 1) / 2
+        3 + (self.level - 1) / 2 + i32::from(self.has_feature(Feature::Dedicated))
     }
 
     pub fn reputation(&self) -> i32 {
@@ -690,6 +731,10 @@ impl Game {
             (self.level + 1) / 4
         };
         role_rep + self.hero.reputation + (self.bells as i32 / 4)
+    }
+
+    pub fn town_peace_unlocked(&self) -> bool {
+        self.hero.town_threat <= 2 || self.reputation() >= 5
     }
 
     pub fn tier(&self, i: usize) -> i32 {
@@ -711,6 +756,11 @@ impl Game {
                 PathId::Wizard => 6,
                 PathId::Cleric => 7,
                 PathId::Thief | PathId::Assassin => 8,
+                PathId::Barbarian => 9,
+                PathId::BellKnight => 10,
+                PathId::Ranger => 11,
+                PathId::Psion => 12,
+                PathId::Bard => 13,
                 PathId::Fighter | PathId::Defender => 0,
             };
             KIT[row][t]
@@ -722,15 +772,20 @@ impl Game {
     pub fn price(&self, i: usize) -> i32 {
         let raw = [12, 7, 11, 14, 10, 9][i] * [1, 3, 7, 15, 0][self.tier(i) as usize]
             + (self.bells as i32 / 4) * 2;
-        // Friendly/Helpful Garrick gives a 15% discount!
         let garrick_discount = self
             .hero
             .residents
             .iter()
             .find(|r| r.id == ResidentId::Garrick)
             .is_some_and(|r| r.discount || r.attitude >= Attitude::Friendly);
-        if garrick_discount && raw > 3 {
-            (raw * 85) / 100
+        let pct = match (garrick_discount, self.town_peace_unlocked()) {
+            (true, true) => 75,
+            (true, false) => 85,
+            (false, true) => 90,
+            (false, false) => 100,
+        };
+        if pct < 100 && raw > 3 {
+            (raw * pct) / 100
         } else {
             raw
         }
@@ -813,6 +868,16 @@ impl Game {
         }
     }
 
+    pub fn turn_par_medal(&self) -> &'static str {
+        if self.turn <= 450 {
+            "Gold Bell-Runner"
+        } else if self.turn <= 750 {
+            "Silver Watch-Bearer"
+        } else {
+            "Bronze Thaw-Bringer"
+        }
+    }
+
     pub fn sheet(&self) -> Value {
         let a = self.scores();
         let gear: Vec<_> = (0..6)
@@ -832,11 +897,7 @@ impl Game {
             .into_iter()
             .map(|f| json!({"name": f.name(), "summary": f.summary(), "is_power": f.is_power()}))
             .collect();
-        let role_feats: Vec<_> = self
-            .features()
-            .into_iter()
-            .map(|f| f.name())
-            .collect();
+        let role_feats: Vec<_> = self.features().into_iter().map(|f| f.name()).collect();
         let known_list = self.known_skills();
         let skills: Vec<_> = ALL_SKILLS
             .into_iter()
@@ -869,14 +930,26 @@ impl Game {
                     "fatigue_dc": self.hero.casting.fatigue_dc(self.level, p, self.minutes),
                     "combat": p.combat_usable(),
                     "field": p.field_usable(),
+                    "aoe": p.is_aoe(),
                     "summary": p.feature().summary(),
                 })
             })
             .collect();
+        let next_lv = (self.level + 1).min(20);
         let next_unlock = if self.level < 20 {
             self.hero.path.level_schedule()[(self.level - 1) as usize].name()
         } else {
             "Mastery Complete"
+        };
+        let milestone_fork = if self.level < 20 {
+            self.hero.path.milestone_options(next_lv).map(|(a, b)| {
+                json!([
+                    {"name": a.name(), "summary": a.summary()},
+                    {"name": b.name(), "summary": b.summary()}
+                ])
+            })
+        } else {
+            None
         };
         let mut casting_copy = self.hero.casting.clone();
         casting_copy.check_abstinence(self.minutes);
@@ -956,15 +1029,24 @@ impl Game {
             "background_traits": self.hero.background.trait_summary(),
             "virtue": self.hero.virtue.name(),
             "vice": self.hero.vice.name(),
+            "ironbell": self.hero.ironbell,
             "abilities": a,
             "feat": FEATS[self.hero.feat],
             "role_feats": role_feats,
             "features": feats,
             "next_unlock": next_unlock,
+            "milestone_fork": milestone_fork,
             "skills": skills,
             "all_skills": all_skills,
             "powers": powers,
+            "consumables": self.hero.consumables,
             "strain": casting_copy.strain,
+            "raging": self.hero.raging_rounds,
+            "inspire": self.hero.inspire_bonus,
+            "smite": self.hero.smite_primed,
+            "town_threat": self.hero.town_threat,
+            "town_peace": self.town_peace_unlocked(),
+            "medal": self.turn_par_medal(),
             "expertise": self.hero.expertise_skill.filter(|_| self.hero.expertise_until > self.minutes).map(|s| s.name()),
             "improved_next": self.hero.improved_next,
             "base": self.combat_base(),
@@ -989,7 +1071,9 @@ impl Game {
     }
 
     pub fn express(&self) -> bool {
-        self.depth == 1 || (self.depth > 0 && self.depth % 5 == 0 && self.tile() == 'L')
+        self.depth == 1
+            || (self.depth > 0 && self.depth % 5 == 0 && self.tile() == 'L')
+            || (self.depth >= 10 && self.town_peace_unlocked() && self.tile() == 'L')
     }
 
     pub fn ascend(&mut self) -> String {
@@ -1013,47 +1097,24 @@ impl Game {
         }
     }
 
-    pub fn patrol(&mut self, wait: bool) -> Option<String> {
-        if self.depth == 0
-            || (!matches!(self.tile(), '.' | 'J' | 'O' | 'C' | 'K')
-                && !(wait && self.tile() == 'S'))
-        {
-            return None;
+    pub fn begin_duel(&mut self, mut primary: Foe, companions: Vec<Foe>) {
+        let kind = primary.kind;
+        self.record_seen(kind);
+        for c in &companions {
+            self.record_seen(c.kind);
         }
-        let d = self.depth as i32;
-        self.hero.danger += if wait { 3 } else { 1 };
-        let threat = self.hero.danger;
-        if threat < 4 || (threat < 13 && self.roll() > 1 + (threat - 3) / 2 + d / 8) {
-            return None;
-        }
-        self.hero.danger = 0;
-        self.hero.patrols += 1;
-
-        // Multi-dimensional dungeon: every 4th corridor trigger offers an unresolved social/exploration scene!
-        if !wait && self.hero.patrols % 4 == 2 {
-            let variant = (self.depth + self.hero.patrols as usize) % 4;
-            let scene = crate::social::dungeon_social_scene(self.depth, variant);
-            if !self.hero.resolved_scenes.contains(&scene.id) {
-                let title = scene.title.clone();
-                self.hero.active_scene = Some(scene);
-                self.menu = "Scene".into();
-                return Some(format!("A voice in the passage — {title}."));
-            }
-        }
-
-        let level = (d - 1 + (self.roll() / 8) - i32::from(d > 3)).clamp(1, 19);
-        let species = rules::roster(level, d);
-        let roll = (self.roll() - 1) * 20 + self.roll() - 1;
-        let kind = species[roll as usize % species.len()];
-        let mut foe = Foe::spawn(kind, level, false);
-
-        // True20 Notice / Sense Motive surprise check!
+        // True20 Initiative & Surprise Check!
         let spot_roll = self.roll();
         let spot_mod = self.skill_total(SkillId::Notice).max(self.skill_total(SkillId::SenseMotive));
-        let spot_dc = 12 + d / 2;
-        if spot_roll + spot_mod >= spot_dc {
-            foe.flat_footed = true;
-            self.journey.omen = true;
+        let spot_dc = 12 + primary.level / 2;
+        let hero_init = self.roll() + self.initiative_bonus();
+        let foe_init = self.roll() + primary.spec().agility_size.max(0) + primary.level / 4;
+        let mut surprise = "none".to_string();
+        let mut note = format!("Init You {hero_init} vs Foe {foe_init}");
+        if self.journey.omen || spot_roll + spot_mod >= spot_dc {
+            primary.flat_footed = true;
+            surprise = "hero".into();
+            note = format!("SURPRISE ROUND! (Notice {}+{} vs {}) • Init {hero_init} vs {foe_init}", spot_roll, spot_mod, spot_dc);
             self.push_roll(RollRecord::new(
                 "Notice Ambush",
                 spot_roll,
@@ -1063,13 +1124,93 @@ impl Game {
                 "Surprise! Foe flat-footed",
                 format!("Notice/SenseMotive {spot_mod:+}"),
             ));
+        } else if hero_init < foe_init && !self.has_feature(Feature::UncannyDodge) && !self.has_feature(Feature::SenseMinds) && spot_roll <= 3 {
+            surprise = "foe".into();
+            note = format!("AMBUSHED! Foe acts first • Init {hero_init} vs {foe_init}");
+        } else if hero_init >= foe_init {
+            note = format!("You seize Initiative ({hero_init} vs {foe_init})");
         }
-        if !self.hero.seen_species.contains(&kind) {
-            self.hero.seen_species.push(kind);
+        self.hero.duel_round = 0;
+        self.hero.setup_bonus = 0;
+        self.hero.inspire_bonus = 0;
+        self.hero.raging_rounds = 0;
+        self.hero.rage_fatigued = false;
+        self.hero.smite_primed = false;
+        self.hero.initiative = InitiativeInfo {
+            hero_roll: hero_init,
+            foe_roll: foe_init,
+            surprise,
+            note,
+        };
+        self.foe = Some(primary);
+        self.foes = companions;
+    }
+
+    pub fn patrol(&mut self, wait: bool) -> Option<String> {
+        if self.depth == 0
+            || (!matches!(self.tile(), '.' | 'J' | 'O' | 'C' | 'K')
+                && !(wait && self.tile() == 'S'))
+        {
+            return None;
         }
-        self.foe = Some(foe);
-        self.foes.clear();
-        Some(text("Boots on stone. Something has found thee!"))
+        let d = self.depth as i32;
+        let danger_step = if wait {
+            3
+        } else if self.has_feature(Feature::Trackless) {
+            i32::from(self.turn % 2 == 0)
+        } else {
+            1
+        };
+        self.hero.danger += danger_step;
+        let threat = self.hero.danger;
+        if threat < 4 || (threat < 13 && self.roll() > 1 + (threat - 3) / 2 + d / 8) {
+            return None;
+        }
+        self.hero.danger = 0;
+        self.hero.patrols += 1;
+
+        // Recurring Dungeon Characters & Multi-Dimensional Vignettes!
+        if !wait {
+            if let Some(recurring) = crate::social::recurring_dungeon_scene(
+                self.depth,
+                self.hero.kestrel_stage,
+                self.hero.kestrel_ally,
+            ) {
+                if !self.hero.resolved_scenes.contains(&recurring.id) {
+                    let title = recurring.title.clone();
+                    self.hero.active_scene = Some(recurring);
+                    self.menu = "Scene".into();
+                    return Some(format!("A familiar silhouette ahead — {title}."));
+                }
+            }
+            if self.hero.patrols % 4 == 2 {
+                let variant = (self.depth + self.hero.patrols as usize) % 5;
+                let scene = crate::social::dungeon_social_scene(self.depth, variant);
+                if !self.hero.resolved_scenes.contains(&scene.id) {
+                    let title = scene.title.clone();
+                    self.hero.active_scene = Some(scene);
+                    self.menu = "Scene".into();
+                    return Some(format!("A voice in the passage — {title}."));
+                }
+            }
+        }
+
+        let level = (d - 1 + (self.roll() / 8) - i32::from(d > 3)).clamp(1, 19);
+        let species = rules::roster(level, d);
+        let roll = (self.roll() - 1) * 20 + self.roll() - 1;
+        let kind = species[roll as usize % species.len()];
+        let primary = Foe::spawn(kind, level, false);
+        // Pack encounters on Floors 3+ (2 foes when low-tier critters or every 3rd patrol) so AoE & target switching shine!
+        let mut pack = Vec::new();
+        if !wait && d >= 3 && (matches!(kind, 0 | 1 | 15 | 16 | 17 | 18) || self.hero.patrols % 3 == 0) {
+            pack.push(Foe::spawn(kind, (level - 1).max(1), false));
+        }
+        self.begin_duel(primary, pack);
+        Some(text(if self.foes.is_empty() {
+            "Boots on stone. Something has found thee!"
+        } else {
+            "Echoing footsteps — a pack closes in!"
+        }))
     }
 
     pub fn treasure(&mut self) -> String {
@@ -1090,11 +1231,13 @@ impl Game {
             }
             1 => {
                 self.warm();
-                "Cold and chill cleared."
+                self.hero.consumables.warming_draught += 1;
+                "Cold cleared + 1 Warming Draught."
             }
             2 => {
                 self.journey.omen = true;
-                "The next foe is exposed."
+                self.hero.consumables.smoke_bomb += 1;
+                "Next foe exposed + 1 Smoke Bomb."
             }
             3 => {
                 self.health.recover();
@@ -1103,11 +1246,13 @@ impl Game {
             }
             4 => {
                 self.journey.guard = true;
-                "Thy next defense is blessed."
+                self.hero.consumables.alchemists_fire += 1;
+                "Next defense blessed + 1 Alchemist's Fire."
             }
             _ => {
                 self.fatigue = 0;
-                "Fatigue cleared."
+                self.hero.consumables.antitoxin += 1;
+                "Fatigue cleared + 1 Antitoxin."
             }
         };
         self.hero.relics.push(relic.into());

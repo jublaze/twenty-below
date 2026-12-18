@@ -2,52 +2,51 @@
 
 *At the town well, the water runs uphill. Twenty floors below, something has started ringing the bell.*
 
-**Windows x64 · Bells & Cobblestones 2.0.** A True20 Revised Edition dungeon crawler and social town adventure. Choose one of **six predetermined True20 Role-Paths** (Fighter, Defender, Wizard, Cleric, Thief, or Assassin), pick one of **six Backgrounds** (Human, Haffin, Dvegar, Alfar, Gnodar, Orig'kar) and a **Virtue / Vice Nature**, explore the expanded 13×11 social town of **Hearthcross**, and descend twenty frozen floors to recover the twenty bells.
+**Windows x64 · Twenty Below 3.0 (Complete True20 Edition).** A True20 Revised Edition & Fantasy Paths dungeon crawler and social town adventure. Choose from **11 True20 Role-Paths**, **6 Backgrounds**, and **14 Nature Traits**, explore the persistent 13×11 social town of **Hearthcross**, navigate recurring dungeon storylines, face multi-phase Wardens, and recover all twenty bells.
 
-## What's new in 2.0
+## What's new in 3.0
 
-- **Six True20 Role-Paths:** Anchored to predetermined 20-level feat, skill, and power progressions across Warrior (`Fighter`, `Defender`), Adept (`Wizard`, `Cleric`), and Expert (`Thief`, `Assassin`), with authentic Role Core Abilities (**Determination**, **The Talent**, **Expertise**) and 6 Backgrounds.
-- **Authentic True20 Combat & Powers:** Multi-foe encounters (1–3 foes), tactical tradeoffs (Power Attack, Defensive Attack, All-Out Attack, Accurate Attack), maneuvers (Feint, Demoralize, Assessment, Trip), Critical Threat & Confirmation, dual Lethal + Nonlethal damage tracks, Sneak Attack, Cleave, Defender counterattacks, 13 unified Supernatural Powers, and exact Revised Edition cumulative Fatigue (resetting only after 60 uninterrupted quiet minutes or *The Talent*).
-- **Dual Conviction System:** Spend Conviction for **Core True20 Improved Roll** (d20 floor 11), **Role Core Abilities**, **Extra Effort**, **Instant Recovery**, or **Post-Result Rewind** (rewinding the last unfavorable turn while keeping the dice stream moving forward).
-- **Two-Dungeon Architecture:** Hearthcross is now a connected 13×11 **Social Dungeon** with persistent Resident Attitudes (Hostile → Helpful), Diplomacy discounts, Gather Information intel, Market Square, Town Watchpost, Bell-Ringer's Row, Frozen Canal, Guild Alley, nighttime alley muggings, and an optional Stronghouse raid. Below the well, multi-dimensional dungeon vignettes (lost child, sly treasure hunter, wounded delver, sunken vault) and in-combat **Parley** let social and stealth builds shine alongside warriors and casters.
-- **2.0 Visuals, UX & Art:** Dynamic **Thawing Hearthcross** sky and fog that warm with every bell returned, biome particle motes, live **Die-Roll Ticker**, Roll Ledger, Bestiary Codex, Town Attitudes ledger, Field Powers drawer, and 10 new 2K PBR Meshy 3D landmarks and rigged characters in the Personal build (while Public builds keep clean procedural fallbacks and 0 private binaries).
+- **11 Kosher True20 Role-Paths (Official Fantasy Paths + Multiclass Hybrids):**
+  - **Martial & Hybrid Warriors:** `Fighter`, `Defender`, **`Frost-Reaver`** (Barbarian — Rage, Improved Speed, Endurance, Great Cleave), **`Bell-Knight`** (Paladin Warrior 17/Adept 3 — Smite Opponent, Cure, Supernatural Weapon, Ghost Touch, Lucky), **`Frost-Strider`** (Ranger Warrior 17/Adept 3 — Longbow precision, Track, Wild Empathy beast parley, Familiar, Trailblazer, Ranged Pin).
+  - **Supernatural Adepts:** `Wizard`, `Cleric`, **`Mind-Seer`** (Psion Adept 20 — Canny Dodge, Sense Minds, Psychic Shield/Weapon, Widened AoE Psychic Blast, Bliss, Sleep, Pain, Dominate, Severance).
+  - **Experts & Skald:** `Thief`, `Assassin`, **`Bell-Skald`** (Bard Expert 14/Adept 6 — Perform skill, Inspire battle songs, Fascinate, Heart Reading/Shaping, Suggestion, Object Reading, Scrying, AoE Mass Suggestion).
+  - **Curated Milestone Forks:** At Levels 5, 10, and 15, the Shrine offers a kosher True20 branching choice while keeping official defaults one click away.
+- **Deeper True20 Combat, Packs & Boss Phases:**
+  - **Multi-Foe Targeting & AoE:** Switch targets freely with `Tab` or `Target ›` (with a glowing golden target ring), and blast entire packs with AoE `Fire Shaping`, `Cold Shaping`, `Psychic Blast`, and `Mass Suggestion`.
+  - **Visible Initiative & Surprise Rounds:** Notice/Sense Motive & Initiative rolls open every duel with crisp **SURPRISE ROUND! / AMBUSHED!** banners.
+  - **Multi-Phase Milestone Wardens:** Floors 5, 10, 15, and 20 (The Last Kobold's Phase 2 Royal Tunnel Guard Summon & Phase 3 Twentieth Bell Toll!) shift phases as they take wounds.
+  - **True20 Alchemical & Adventuring Belt:** Stock and deploy **Alchemist's Fire** (halts Troll regrowth), **Antitoxin**, **Warming Draught**, **Thieves' Picks** (+2 Disable Device), and **Smoke Bombs** (guaranteed getaway).
+- **Persistent Hearthcross & Recurring Dungeon Characters:**
+  - **Town Threat & Safe Curfew Loop:** Stopping muggings, exposing the Sly Peddler, rescuing Watchman Toren / Sergeant Aldric's trapped patrol, and returning Stronghouse heirlooms lower Town Threat, unlocking **Safe Curfew** discounts at Garrick's Forge and an **Express Lift Shortcut** below Floor 10.
+  - **Recurring Storylines & 21 Live Skills:** Meet **Kestrel the Fox** across Floors 3, 8, and 14, rescue the **Trapped Watch Patrol** on Floor 6, trade with **Old Barnaby** on Floor 12, busk with `Perform` in Hearthcross, and dive flooded cisterns (`Swim`, `Jump`, `Climb`, `Craft`, `Survival`).
+  - **Algorithmic True20 Utility Audit:** Programmatically verified across all 21 skills, 39 powers, and every feat — published in [docs/true20_utility_audit.md](docs/true20_utility_audit.md), including an honest list of tabletop abilities that do not shine in a solo winter crawl.
+- **Consistent 4-Head 3D Cast, Sculpted Props & UX Polish:**
+  - **80 Bespoke 3D Assets (Personal Build):** 11 cohesive 4-head playable heroes with bespoke sculpted weapons (`weapon_axe`, `weapon_bow`, `weapon_lute`, `weapon_orb`, plus sword/staff/mace/dagger/shield), upgraded 4-head Hearthcross NPCs (Maren, Ruth, dedicated Widow Martha), and 100% sculpted dungeon props (`prop_mirror`, `prop_riddle_altar`, `prop_pedestal`, `prop_notice_board`, `prop_iron_grille`).
+  - **Victory (`111_Victory`) & Exhausted (`114_Exhausted`)** animations, toggleable **Corner Minimap** (`N`), clickable **Last-Roll Modifier Breakdown**, **Ironbell Mode** challenge toggle, and Dawn **Turn-Par Medals** (`Gold Bell-Runner`, `Silver Watch-Bearer`, `Bronze Thaw-Bringer`).
 
 ## Play
 
-Extract the entire Windows archive and open **Twenty Below.exe**. No build tools or internet connection are needed for a packaged game. The [player guide](packaging/Read%20me.txt) covers controls and save locations, and [docs/rules.md](docs/rules.md) documents the True20 mechanics. Private working assets stay outside Git.
-
-| Keys | Action |
-| --- | --- |
-| W / S, up / down, 8 / 2 | One step forward or back |
-| A / D, left / right, 4 / 6 | Turn 90 degrees |
-| E / Enter / Space / 5 | Use the current square (numbers choose menu items) |
-| Tab / I / H | Interactive map, Hero Sheet / Rolls / Codex / Town / Powers, bandage |
-| 1–6 in combat | Strike, Power/Special, Maneuvers, Guard/Tradeoff, Conviction, Parley (7 retreats, 8 rewinds) |
-| 3 / 9 at a lift | Down / up one stop. From town, descend to the deepest open stop |
-| J / F / V / L | Discovery book, Field Power / Talent, wait, inspect |
-| M / Esc or 0 | Change camera motion, pause or back |
+Extract the entire Windows archive and open **Twenty Below.exe**. No build tools or internet connection are needed for a packaged game. See [packaging/Read me.txt](packaging/Read%20me.txt), [docs/rules.md](docs/rules.md), and [docs/true20_utility_audit.md](docs/true20_utility_audit.md).
 
 ## Build and check on Windows
-
-Use a recent stable Rust toolchain, MSVC build tools and standard Godot 4.8. Put the Godot executable at `.tools\godot.exe`, on PATH as `godot`, or set `GODOT` to the executable path. Cache the locked crates once with `cargo fetch --locked --manifest-path engine/Cargo.toml`. Subsequent iterations run offline.
 
 ```powershell
 .\Play.cmd
 cargo test --locked --offline --manifest-path engine/Cargo.toml
 .\Play.cmd --headless -- --smoke --standins
+.\Play.cmd --headless -- --soak --standins
 .\Play.cmd --headless -- --campaign --standins
 .\Play.cmd -- --capture
 ```
 
-To stage and archive a portable Windows build in PowerShell 7:
+Stage a portable Windows x64 build in PowerShell 7:
 
 ```powershell
-.\packaging\Windows.ps1
-.\packaging\Archive.ps1
+.\packaging\Windows.ps1            # Public edition
+.\packaging\Windows.ps1 -LocalArt  # Personal edition (local-only .private models)
+.\packaging\Archive.ps1 -LocalArt
 ```
-
-Pass `-LocalArt` to `packaging\Windows.ps1` for a local-only Personal edition with private `.glb` models.
 
 ## Architecture
 
-Rust (`engine/src/`) owns [floor layouts](engine/src/floors.txt), True20 role-paths (`paths.rs`), combat & maneuvers (`combat.rs`), unified supernatural powers & fatigue (`powers.rs`), town & dungeon social encounters (`social.rs`), bestiary & damage tracks (`rules.rs`), economy, the clock, and versioned saves (v4 with automatic v1/v2/v3 migration and `.before-2.0.json` backups). Godot (`client/`) owns the 3D presentation, camera, UI, and audio over a strict stdin/stdout JSON bridge ready for a future Android adapter.
+Rust (`engine/src/`) owns [floor layouts](engine/src/floors.txt), 11 True20 role-paths & algorithmic utility audit (`paths.rs`), combat/AoE/boss phases/consumables (`combat.rs`), 39 supernatural powers & Revised fatigue (`powers.rs`), Hearthcross & recurring dungeon scenes (`social.rs`), bestiary & damage tracks (`rules.rs`), economy, the clock, and versioned saves (v4). Godot (`client/`) owns the 3D presentation, camera, UI, minimap, and procedural audio over a strict stdin/stdout JSON bridge ready for a future Android port.

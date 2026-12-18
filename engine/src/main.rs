@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 mod combat;
 mod data;
 mod descent;
@@ -198,7 +200,7 @@ impl Game {
             && (0..=4).contains(&self.weapon)
             && (0..=4).contains(&self.armor)
             && self.tile() != '#'
-            && self.look <= 7
+            && self.look <= 10
             && (1..=20).contains(&self.level)
     }
 
@@ -248,6 +250,9 @@ impl Game {
     /// Restores checkpoint world state while retaining the CURRENT advanced RNG
     /// and persistent rewind payment count against the checkpoint baseline!
     pub fn perform_rewind(&mut self) -> String {
+        if self.hero.ironbell {
+            return text("Ironbell Mode forbids Conviction Rewind — stand fast!");
+        }
         let Some(raw) = self.rewind.snapshot.clone() else {
             return text("No rewind checkpoint available.");
         };
@@ -320,6 +325,7 @@ impl Game {
             for r in &mut self.hero.residents {
                 r.talked_today = false;
             }
+            self.hero.busked_today = false;
         }
     }
 
@@ -373,8 +379,11 @@ impl Game {
             return 0;
         }
         let resist = i32::from(self.has_feature(Feature::ElementalResistance)) * 2
-            + i32::from(self.has_feature(Feature::BodyControl));
+            + i32::from(self.has_feature(Feature::BodyControl))
+            + i32::from(self.has_feature(Feature::Trailblazer));
+        let ironbell_chill = i32::from(self.hero.ironbell);
         (1 + (self.depth as i32 - 1) / 4
+            + ironbell_chill
             - self.cloak
             - resist
             - (self.training[2] + 2) / 3
@@ -538,7 +547,7 @@ impl Game {
             let hour = (self.minutes / 60) % 24;
             let night = !(6..20).contains(&hour);
             if tile == 'Y' && night && !self.hero.resolved_scenes.contains(&"town_alley_muggers".into()) {
-                if let Some(scene) = town_scene_for_tile('Y', hour, self.bells, self.hero.stronghouse_raided) {
+                if let Some(scene) = town_scene_for_tile('Y', hour, self.bells, self.hero.stronghouse_raided, self.hero.town_threat) {
                     self.hero.active_scene = Some(scene);
                     self.menu = "Scene".into();
                     return text("Footsteps block Guild Alley! Knives glint in the frost.");
@@ -557,11 +566,8 @@ impl Game {
             'K' if !f.cleared => {
                 self.hero.danger = 0;
                 let foe = f.foe.take().unwrap_or_else(|| Foe::new(d as i32, true));
-                let kind = foe.kind;
                 let intel = foe.is_intelligent();
-                self.foe = Some(foe);
-                self.foes.clear();
-                self.record_seen(kind);
+                self.begin_duel(foe, Vec::new());
                 return text(if intel {
                     "The warden bars the way. Strike, maneuver, cast, parley, or retreat."
                 } else {
@@ -572,10 +578,7 @@ impl Game {
                 self.hero.danger = 0;
                 f.side = true;
                 let foe = Foe::new(d as i32, false);
-                let kind = foe.kind;
-                self.foe = Some(foe);
-                self.foes.clear();
-                self.record_seen(kind);
+                self.begin_duel(foe, Vec::new());
                 return text("An outcast breaks from the ice!");
             }
             'X' if !f.trap.contains(&q) => {
@@ -648,6 +651,7 @@ impl Game {
                         hour,
                         self.bells,
                         self.hero.stronghouse_raided,
+                        self.hero.town_threat,
                     ) {
                         if !self.hero.resolved_scenes.contains(&scene.id) {
                             let prompt = scene.prompt.clone();
@@ -770,9 +774,12 @@ impl Game {
             }
         }
 
-        // Special cost check for sharing ration with lost child
+        // Special cost checks for item/silver scene options
         if choice.id == "calm_ration" && self.food < 1 {
             return text("Thou hast no rations left to share.");
+        }
+        if choice.id == "barnaby_buy" && self.silver < 12 {
+            return text("Need 12 silver for Old Barnaby's Deep Bundle.");
         }
 
         self.slept_idle = false;
@@ -814,26 +821,31 @@ impl Game {
         // Combat triggers (direct or caught failing a risky crime!)
         let trigger_combat = matches!(
             choice.id.as_str(),
-            "patrol_bounty" | "fight_muggers" | "heist_force"
+            "patrol_bounty" | "fight_muggers" | "heist_force" | "kestrel2_duel"
         ) || (!passed
             && matches!(
                 choice.id.as_str(),
-                "loot" | "fence_raid" | "heist_stealth" | "hunter_sleight"
+                "loot" | "fence_raid" | "heist_stealth" | "hunter_sleight" | "kestrel_pick"
             ));
 
         if trigger_combat {
             if let Some(kind) = scene.hostile_kind {
                 let count = scene.hostile_count.max(1);
                 let lvl = (self.level.min(5)).max(1);
-                self.foe = Some(Foe::spawn(kind, lvl, false));
-                self.foes.clear();
+                let primary = Foe::spawn(kind, lvl, false);
+                let mut pack = Vec::new();
                 for _ in 1..count {
-                    self.foes.push(Foe::spawn(kind, lvl, false));
+                    pack.push(Foe::spawn(kind, lvl, false));
                 }
-                self.record_seen(kind);
+                self.begin_duel(primary, pack);
                 if scene.id == "town_stronghouse" {
                     self.hero.stronghouse_raided = true;
                     self.silver += 20;
+                }
+                if scene.id == "recurring_kestrel_1" {
+                    self.hero.kestrel_stage = 1;
+                } else if scene.id == "recurring_kestrel_2" {
+                    self.hero.kestrel_stage = 2;
                 }
                 if !self.hero.resolved_scenes.contains(&scene.id) {
                     self.hero.resolved_scenes.push(scene.id.clone());
@@ -853,9 +865,20 @@ impl Game {
             match choice.id.as_str() {
                 "expose" | "truth" => {
                     self.hero.reputation += 1;
+                    self.hero.peddler_exposed = true;
+                    self.hero.town_threat = (self.hero.town_threat - 1).max(0);
                     self.resident_mut(ResidentId::Hal).attitude =
                         self.resident_mut(ResidentId::Hal).attitude.shift(1);
-                    text("You unmask the clipped scales! The peddler flees; Market Square cheers (+1 Reputation).")
+                    text("You unmask the clipped scales! The peddler flees; Market Square cheers (+1 Reputation, -1 Town Threat).")
+                }
+                "market_perform" => {
+                    self.silver += 12;
+                    self.hero.reputation += 1;
+                    self.hero.peddler_exposed = true;
+                    self.hero.town_threat = (self.hero.town_threat - 1).max(0);
+                    self.resident_mut(ResidentId::Hal).attitude =
+                        self.resident_mut(ResidentId::Hal).attitude.shift(1);
+                    text("Your bright winter ballad draws the entire square away from the con (+12s, +1 Rep, -1 Town Threat)!")
                 }
                 "shakedown" => {
                     self.silver += 14;
@@ -880,10 +903,11 @@ impl Game {
                 }
                 "treat" | "cure" | "warm" => {
                     self.hero.reputation += 1;
+                    self.hero.town_threat = (self.hero.town_threat - 1).max(0);
                     self.silver += 10;
                     self.resident_mut(ResidentId::Bram).attitude =
                         self.resident_mut(ResidentId::Bram).attitude.shift(1);
-                    text("Watchman Toren regains feeling in his hands and presses 10 silver into yours. Captain Bram will hear of this (+1 Reputation).")
+                    text("Watchman Toren regains feeling in his hands and presses 10 silver into yours. Captain Bram will hear of this (+1 Reputation, -1 Town Threat).")
                 }
                 "loot" => {
                     self.silver += 16;
@@ -892,9 +916,10 @@ impl Game {
                 }
                 "diplomacy" => {
                     self.silver += 12;
+                    self.hero.town_threat = (self.hero.town_threat - 1).max(0);
                     self.resident_mut(ResidentId::Bram).attitude =
                         self.resident_mut(ResidentId::Bram).attitude.shift(1);
-                    text("Captain Bram nods grimly and pays a 12 silver informant stipend.")
+                    text("Captain Bram nods grimly and pays a 12 silver informant stipend (-1 Town Threat).")
                 }
                 "bluff" => {
                     self.silver += 8;
@@ -902,17 +927,21 @@ impl Game {
                 }
                 "intimidate_muggers" => {
                     self.hero.reputation += 1;
+                    self.hero.muggings_stopped += 1;
+                    self.hero.town_threat = (self.hero.town_threat - 1).max(0);
                     self.silver += 6;
-                    text("Your glare sends both cutpurses bolting—one drops 6 silver (+1 Reputation).")
+                    text("Your glare sends both cutpurses bolting—one drops 6 silver (+1 Rep, -1 Town Threat).")
                 }
                 "bluff_muggers" | "stealth_muggers" => {
-                    text("The muggers scatter into the fog. You walk on untouched.")
+                    self.hero.town_threat = (self.hero.town_threat - 1).max(0);
+                    text("The muggers scatter into the fog. You walk on untouched (-1 Town Threat).")
                 }
                 "fence_deal" => {
                     self.bandages += 1;
+                    self.hero.consumables.smoke_bomb += 1;
                     self.resident_mut(ResidentId::Vex).attitude =
                         self.resident_mut(ResidentId::Vex).attitude.shift(1);
-                    text("Vex grins and tosses you a clean bandage plus word of the Stronghouse.")
+                    text("Vex grins and tosses you a bandage, a Smoke Bomb, and word of the Stronghouse.")
                 }
                 "fence_mind" => {
                     self.silver += 15;
@@ -926,13 +955,15 @@ impl Game {
                     self.hero.stronghouse_raided = true;
                     self.silver += 40;
                     self.bandages += 2;
-                    text("Silent as frost! You crack the strongbox for 40 silver and 2 bandages.")
+                    self.hero.consumables.thieves_picks += 1;
+                    text("Silent as frost! You crack the strongbox for 40 silver, 2 bandages & Thieves' Picks.")
                 }
                 "heist_return" => {
                     self.hero.stronghouse_raided = true;
                     self.hero.reputation += 2;
+                    self.hero.town_threat = (self.hero.town_threat - 2).max(0);
                     self.silver += 15;
-                    text("You slip the seized heirlooms back to Bell-Ringer's Row (+2 Reputation, +15s gratitude).")
+                    text("You return the seized heirlooms to Bell-Ringer's Row (+2 Rep, -2 Town Threat, +15s — Hearthcross celebrates!).")
                 }
                 "comfort" => {
                     self.hero.reputation += 1;
@@ -941,17 +972,108 @@ impl Game {
                 }
                 "craft_bell" => {
                     self.food += 1;
+                    self.hero.consumables.warming_draught += 1;
                     self.silver += 10;
-                    text("The mended fork rings true! Martha gifts you hot bread and 10 silver.")
+                    text("The mended fork rings true! Martha gifts you hot bread, a Warming Draught & 10 silver.")
                 }
                 "arcana_bell" => {
                     self.journey.omen = true;
                     text("The silent handbells hum with resonance—thy next foe's guard is exposed (+2 Insight).")
                 }
-                // Dungeon multi-dimensional social scenes!
-                "calm_diplomacy" | "calm_light" | "calm_ration" => {
+                "martha_heart" => {
+                    self.hero.reputation += 2;
+                    self.conviction = (self.conviction + 1).min(self.max_conviction() + 1);
+                    self.hero.consumables.warming_draught += 1;
+                    text("Heart Shaping lifts the frost from Martha's grief (+2 Rep, +1 Conviction, +1 Warming Draught).")
+                }
+                // Recurring Dungeon Characters (Kestrel, Trapped Watch Patrol, Old Barnaby)!
+                "kestrel_partner" => {
+                    self.hero.kestrel_stage = 1;
+                    self.hero.kestrel_ally = true;
+                    self.silver += 12;
+                    let bell = find(self.map(), 'B');
+                    if !self.floors[self.depth].seen.contains(&bell) { self.floors[self.depth].seen.push(bell); }
+                    text("Kestrel shakes thy hand! 'Deal, partner.' (+12s, Bell marked; she'll remember you on Floor 8!)")
+                }
+                "kestrel_outwit" => {
+                    self.hero.kestrel_stage = 1;
+                    self.hero.kestrel_ally = false;
+                    self.silver += 20;
+                    self.hero.consumables.alchemists_fire += 1;
+                    text("Kestrel dashes down the wrong hall! You claim +20 silver and an Alchemist's Fire.")
+                }
+                "kestrel_pick" => {
+                    self.hero.kestrel_stage = 1;
+                    self.hero.kestrel_ally = false;
+                    self.silver += 16;
+                    self.hero.consumables.smoke_bomb += 1;
+                    text("Deft fingers snag her Smoke Bomb and 16 silver before she blinks!")
+                }
+                "patrol_climb" | "patrol_disable" | "patrol_med" => {
+                    self.hero.town_threat = (self.hero.town_threat - 2).max(0);
+                    self.hero.reputation += 2;
+                    self.silver += 18;
+                    self.resident_mut(ResidentId::Bram).attitude = self.resident_mut(ResidentId::Bram).attitude.shift(1);
+                    if choice.id == "patrol_disable" {
+                        self.hero.consumables.antitoxin += 1;
+                    } else if choice.id == "patrol_med" {
+                        self.hero.consumables.warming_draught += 1;
+                    }
+                    text("Sergeant Aldric salutes! The Watch patrol makes it home (-2 Town Threat, +2 Rep, +18s, Bram warms up)!")
+                }
+                "kestrel2_coop" => {
+                    self.hero.kestrel_stage = 2;
+                    self.hero.kestrel_ally = true;
+                    self.silver += 28;
+                    self.hero.reputation += 1;
+                    self.hero.consumables.alchemists_fire += 1;
+                    text("You haul the cistern cache together (+28s, +1 Alchemist's Fire, +1 Rep in Hearthcross)!")
+                }
+                "kestrel2_stealth" => {
+                    self.hero.kestrel_stage = 2;
+                    self.silver += 18;
+                    text("Silent as snow, you slip past Kestrel's crew with 18 silver!")
+                }
+                "barnaby_buy" | "barnaby_craft" => {
+                    if choice.id == "barnaby_buy" { self.silver -= 12; }
+                    self.hero.consumables.alchemists_fire += 1;
+                    self.hero.consumables.warming_draught += 1;
+                    self.hero.consumables.antitoxin += 1;
+                    self.bandages += 2;
+                    self.heat = 100;
+                    text("Old Barnaby packs thy belt with Alchemist's Fire, Warming Draught, Antitoxin & 2 Bandages!")
+                }
+                "barnaby_haggle" => {
+                    self.hero.consumables.warming_draught += 1;
+                    self.hero.consumables.smoke_bomb += 1;
+                    let bell = find(self.map(), 'B');
+                    if !self.floors[self.depth].seen.contains(&bell) { self.floors[self.depth].seen.push(bell); }
+                    text("Barnaby laughs over your tales and gifts a Warming Draught, Smoke Bomb & marks the Bell!")
+                }
+                "kestrel3_gift" => {
+                    self.hero.kestrel_stage = 3;
+                    self.silver += 35;
+                    self.hero.reputation += 2;
+                    self.hero.consumables.alchemists_fire += 1;
+                    self.hero.consumables.warming_draught += 1;
+                    let bell = find(self.map(), 'B');
+                    if !self.floors[self.depth].seen.contains(&bell) { self.floors[self.depth].seen.push(bell); }
+                    text("Kestrel hands over her deep satchel (+35s, Alchemist's Fire, Warming Draught, +2 Rep & Bell marked)!")
+                }
+                "kestrel3_truth" => {
+                    self.hero.kestrel_stage = 3;
+                    self.silver += 25;
+                    self.journey.omen = true;
+                    self.conviction = (self.conviction + 1).min(self.max_conviction() + 1);
+                    text("Kestrel whispers the Last Kobold's tactic (+2 Insight, +1 Conviction, +25s)!")
+                }
+                // Dungeon multi-dimensional social & skill-utility scenes!
+                "calm_diplomacy" | "calm_perform" | "calm_light" | "calm_ration" => {
                     if choice.id == "calm_ration" {
                         self.food -= 1;
+                    }
+                    if choice.id == "calm_perform" {
+                        self.conviction = (self.conviction + 1).min(self.max_conviction() + 1);
                     }
                     self.hero.reputation += 1;
                     self.bank += 12;
@@ -962,6 +1084,26 @@ impl Game {
                         }
                     }
                     text("Little Mara takes thy hand and follows you safely to the lift! (+1 Reputation, +12 banked silver).")
+                }
+                "span_jump" => {
+                    self.silver += 18;
+                    self.hero.consumables.alchemists_fire += 1;
+                    text("Clean leap over the freezing chasm! You claim +18 silver and an Alchemist's Fire.")
+                }
+                "cistern_swim" => {
+                    self.silver += 22;
+                    self.hero.consumables.warming_draught += 1;
+                    text("Bold plunge! You surface with +22 silver and a sealed Warming Draught.")
+                }
+                "cistern_craft" => {
+                    self.silver += 12;
+                    self.journey.omen = true;
+                    text("Sparks fly off the blue anvil-stone! Thy edge rings sharp (+2 Insight next duel & +12s).")
+                }
+                "cistern_survival" => {
+                    self.silver += 16;
+                    self.heat = (self.heat + 20).min(100);
+                    text("You channel the current aside cleanly (+16 silver & +20 warmth).")
                 }
                 "leave_child" | "span_skip" => text("You press onward into the frost."),
                 "hunter_sense" => {
@@ -1116,7 +1258,37 @@ impl Game {
                     format!("{} shakes their head: 'Only cold wind up the well today.'", res_id.name())
                 }
             }
-            _ => text("Choose diplomacy or gather."),
+            "perform" => {
+                if self.hero.busked_today {
+                    return text("Thou hast already played Hearthcross today. Return after midnight!");
+                }
+                self.hero.busked_today = true;
+                let die = self.roll_check();
+                let perf = self.skill_total(SkillId::Perform);
+                let dc = 12;
+                let ok = die + perf >= dc;
+                self.push_roll(RollRecord::new(
+                    "Perform (Busking)",
+                    die,
+                    perf,
+                    dc,
+                    ok,
+                    if ok { "Crowd cheers!" } else { "Polite applause" },
+                    format!("Perform {perf:+}"),
+                ));
+                self.clock(20);
+                if ok {
+                    let tips = 8 + self.level + (die + perf - dc) / 2;
+                    self.silver += tips;
+                    let r = self.resident_mut(res_id);
+                    r.attitude = r.attitude.shift(1);
+                    format!("Your song warms the frost! Crowd tosses {tips} silver & {}'s Attitude rises!", res_id.name())
+                } else {
+                    self.silver += 3;
+                    text("A few smiles and 3 silver in thy cap.")
+                }
+            }
+            _ => text("Choose diplomacy, gather, or perform."),
         }
     }
 
@@ -1130,6 +1302,11 @@ impl Game {
         let (price, label) = match cmd {
             "supplies" => (3, "3 rations and 3 waters"),
             "bandage" => (4, "a bandage"),
+            "alchemists_fire" => (8, "Alchemist's Fire flask"),
+            "antitoxin" => (6, "Antitoxin vial"),
+            "warming_draught" => (7, "Warming Draught"),
+            "thieves_picks" => (10, "Thieves' Picks (+2 Disable)"),
+            "smoke_bomb" => (8, "Smoke Bomb (clean escape)"),
             _ => return text("Already at maximum."),
         };
         if self.silver < price {
@@ -1141,6 +1318,11 @@ impl Game {
                 self.food += 3;
                 self.water += 3;
             }
+            "alchemists_fire" => self.hero.consumables.alchemists_fire += 1,
+            "antitoxin" => self.hero.consumables.antitoxin += 1,
+            "warming_draught" => self.hero.consumables.warming_draught += 1,
+            "thieves_picks" => self.hero.consumables.thieves_picks += 1,
+            "smoke_bomb" => self.hero.consumables.smoke_bomb += 1,
             _ => self.bandages += 1,
         }
         format!("Bought {label} for {price} silver.")
@@ -1213,7 +1395,7 @@ impl Game {
                 self.menu = "Dawn".into();
                 text("For the first time in a century, the town hears birdsong.")
             }
-            ("Shrine", "advance" | "might" | "ward" | "lore")
+            ("Shrine", "advance" | "advance 0" | "advance 1" | "might" | "ward" | "lore")
                 if self.level <= self.bells as i32 && self.level < 20 =>
             {
                 let need = self.hunt_goal();
@@ -1235,7 +1417,14 @@ impl Game {
                     self.journey.vows.push(cmd.into());
                 }
                 self.level += 1;
-                let unlocked = self.hero.path.level_schedule()[(self.level - 2) as usize];
+                let mut unlocked = self.hero.path.level_schedule()[(self.level - 2) as usize];
+                if cmd == "advance 1" {
+                    if let Some((_, alt)) = self.hero.path.milestone_options(self.level) {
+                        unlocked = alt;
+                        self.hero.milestone_picks.retain(|(lv, _)| *lv != self.level);
+                        self.hero.milestone_picks.push((self.level, alt));
+                    }
+                }
                 self.restore();
                 format!(
                     "Level {} {}! Unlocked: {} — {}",
@@ -1325,6 +1514,9 @@ impl Game {
             }
             return text("Unknown power.");
         }
+        if let Some(item) = cmd.strip_prefix("use ") {
+            return self.use_consumable(item);
+        }
         match cmd {
             "left" | "right" => {
                 self.heading = (self.heading + if cmd == "left" { 3 } else { 1 }) % 4;
@@ -1404,6 +1596,8 @@ impl Game {
                 Role::Adept => {
                     let p = if self.knows_power(PowerId::LightShaping) {
                         PowerId::LightShaping
+                    } else if self.knows_power(PowerId::SenseMinds) {
+                        PowerId::SenseMinds
                     } else if self.knows_power(PowerId::Cure) && !self.health.is_sound() {
                         PowerId::Cure
                     } else if self.knows_power(PowerId::SecondSight) {
@@ -1522,11 +1716,22 @@ impl Game {
         o.insert("extra".into(), self.extra_view());
         o.insert(
             "can_rewind".into(),
-            json!(self.rewind.snapshot.is_some()
+            json!(!self.hero.ironbell
+                && self.rewind.snapshot.is_some()
                 && self.conviction >= 1
                 && self.rewind.baseline_conviction - self.rewind.payments >= 1),
         );
         o.insert("foe_count".into(), json!(usize::from(self.foe.is_some()) + self.foes.len()));
+        o.insert("initiative".into(), serde_json::to_value(&self.hero.initiative).unwrap_or(Value::Null));
+        o.insert("boss_phase".into(), json!(self.foe.as_ref().map(|f| f.boss_phase).unwrap_or(0)));
+        let mut foe_roster = Vec::new();
+        if let Some(f) = &self.foe {
+            foe_roster.push(json!({"idx": 0, "name": f.name, "level": f.level, "status": f.track.label(), "active": true}));
+        }
+        for (i, fl) in self.foes.iter().enumerate() {
+            foe_roster.push(json!({"idx": i + 1, "name": fl.name, "level": fl.level, "status": fl.track.label(), "active": false}));
+        }
+        o.insert("foes_list".into(), json!(foe_roster));
         o.insert(
             "scene".into(),
             serde_json::to_value(&self.hero.active_scene).unwrap_or(Value::Null),
@@ -1631,7 +1836,12 @@ impl Save {
 }
 
 fn main() -> io::Result<()> {
-    let root = PathBuf::from(std::env::args_os().nth(1).expect("save directory"));
+    let first_arg = std::env::args_os().nth(1).expect("save directory");
+    if first_arg == "--audit-md" {
+        print!("{}", paths::format_utility_audit_md());
+        return Ok(());
+    }
+    let root = PathBuf::from(first_arg);
     fs::create_dir_all(&root)?;
     let mut active: Option<(Save, Game)> = None;
     let mut out = io::stdout().lock();
@@ -1692,7 +1902,7 @@ fn main() -> io::Result<()> {
                         .next()
                         .and_then(|s| s.parse::<usize>().ok())
                         .unwrap_or(path.default_look())
-                        .min(5);
+                        .min(10);
                     let hero = if verb == "forge" {
                         Hero::custom_path(path, parts.next().unwrap_or(""))
                     } else {

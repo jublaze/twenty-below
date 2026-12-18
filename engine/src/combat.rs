@@ -1,19 +1,17 @@
 use super::*;
-use crate::paths::{Feature, Role, SkillId};
+use crate::paths::{Feature, PathId, Role, SkillId};
 use crate::powers::PowerId;
 use crate::rules::{hits, Attitude, Foe, RollRecord, TraitKind};
 
-// Authentic True20 Combat Resolver:
-// - 1..=3 active foes (primary `foe` + `foes` queue/companions)
-// - Attack/Defense/Damage tradeoffs (Power Attack, Defensive Attack, All-Out Attack, Accurate Attack)
-// - Maneuvers: Feint (Bluff), Demoralize (Intimidate), Assess (Sense Motive), Trip, Guard/Defend (+4/+6)
-// - Critical Threat + Confirmation Roll (+3 Toughness DC on confirm)
-// - Sneak Attack vs flat-footed/feinted/stunned foes
-// - Cleave follow-up on downing a foe when another stands
-// - Defender Armored Counterattack, Counterattack Opportunity, Indomitable, Draining Defense
-// - Unified True20 Supernatural Power casting & Revised Fatigue
-// - In-combat Parley (Diplomacy / Bluff / Intimidate / Bribe) for intelligent foes
-// - Real Bestiary special traits targeting Fortitude / Reflex / Will saves!
+// Authentic True20 3.0 Combat Resolver:
+// - Multi-foe packs (1..=3 active foes) with free `target <idx>` switching!
+// - AoE Powers (Fire Shaping, Cold Shaping, Psychic Blast + Widen Power, Mass Suggestion) hitting ALL standing foes!
+// - All 11 Role-Paths' signature actions: Rage (Frost-Reaver), Smite Opponent (Bell-Knight),
+//   Ranged Pin & Wild Empathy (Frost-Strider), Psionic suite (Mind-Seer), Inspire & Fascinate (Bell-Skald),
+//   Power Attack / Cleave / Great Cleave / Counterattack / Sneak Attack / Fast Feint!
+// - Multi-phase Milestone Bosses (Floors 5, 10, 15, 20 — esp. Lv 20 The Last Kobold!)
+// - True20 Consumables Belt (`use alchemists_fire`, `use antitoxin`, `use warming_draught`, `use smoke_bomb`)
+// - Visible Initiative & Surprise Round flow!
 
 impl Game {
     pub fn record_seen(&mut self, kind: usize) {
@@ -60,6 +58,99 @@ impl Game {
         Some(rec)
     }
 
+    /// Use an item from the True20 Alchemical & Adventuring Belt (combat or corridor!).
+    pub fn use_consumable(&mut self, item: &str) -> String {
+        let in_combat = self.foe.is_some();
+        match item.trim().to_ascii_lowercase().as_str() {
+            "alchemists_fire" | "fire" => {
+                if self.hero.consumables.alchemists_fire <= 0 {
+                    return text("No Alchemist's Fire flasks left.");
+                }
+                if !in_combat {
+                    return text("Save Alchemist's Fire for foes (especially regenerating Trolls!).");
+                }
+                self.hero.consumables.alchemists_fire -= 1;
+                self.advance();
+                if self.health.dying {
+                    return self.rescue();
+                }
+                let mut f = self.foe.take().unwrap();
+                let roll = self.roll_check();
+                let atk = self.combat_base() + self.scores()[1] + 2;
+                let def = (f.effective_defense(false) - 2).max(5); // Ranged touch!
+                let hit = hits(roll, atk, def);
+                self.push_roll(RollRecord::new(
+                    "Alchemist's Fire",
+                    roll,
+                    atk,
+                    def,
+                    hit,
+                    if hit { "Ablaze!" } else { "Splash" },
+                    format!("Touch Atk {atk:+} vs {def}"),
+                ));
+                let dmg = if hit { 4 + self.level / 4 } else { 2 };
+                let (tmsg, trec) = f.track.save_detailed(self.roll(), f.toughness, dmg, true);
+                self.push_roll(trec);
+                f.burning = 2; // Halts Troll regrowth!
+                let summary = format!("Alchemist's Fire bursts! {} ({tmsg})", f.track.label());
+                if f.is_down() {
+                    return self.finish_foe(f, summary);
+                }
+                self.check_boss_phase(&mut f);
+                self.foe = Some(f);
+                self.enemy_turn(summary, 0, true)
+            }
+            "antitoxin" => {
+                if self.hero.consumables.antitoxin <= 0 {
+                    return text("No Antitoxin vials left.");
+                }
+                self.hero.consumables.antitoxin -= 1;
+                self.hero.antitoxin_until = self.minutes + 60;
+                self.fatigue = (self.fatigue - 1).max(0);
+                let msg = text("Antitoxin steadies thy blood (+3 Fortitude for 1 hour, -1 fatigue).");
+                if in_combat {
+                    self.advance();
+                    return self.enemy_turn(msg, 2, false);
+                }
+                msg
+            }
+            "warming_draught" | "draught" | "warm" => {
+                if self.hero.consumables.warming_draught <= 0 {
+                    return text("No Warming Draughts left.");
+                }
+                self.hero.consumables.warming_draught -= 1;
+                self.heat = (self.heat + 50).min(100);
+                self.journey.cold = 0;
+                self.fatigue = (self.fatigue - 1).max(0);
+                let msg = text("Spiced Warming Draught floods thy veins (+50 Heat, -1 fatigue)!");
+                if in_combat {
+                    self.advance();
+                    return self.enemy_turn(msg, 2, false);
+                }
+                msg
+            }
+            "smoke_bomb" | "smoke" => {
+                if self.hero.consumables.smoke_bomb <= 0 {
+                    return text("No Smoke Bombs left.");
+                }
+                if !in_combat {
+                    return text("Save Smoke Bombs for a clean combat getaway.");
+                }
+                self.hero.consumables.smoke_bomb -= 1;
+                let f = self.foe.take().unwrap();
+                if f.keeper {
+                    self.floors[self.depth].foe = Some(f);
+                }
+                self.foes.clear();
+                self.hero.danger = 0;
+                self.pos = self.prev;
+                self.advance();
+                text("Smoke Bomb! Thick grey clouds blind the foe as you slip away cleanly.")
+            }
+            _ => text("Unknown belt item (alchemists_fire, antitoxin, warming_draught, smoke_bomb)."),
+        }
+    }
+
     /// Unified True20 Supernatural Power activation outside combat (field/town/hearth).
     pub fn activate_field_power(&mut self, power: PowerId) -> String {
         if !self.knows_power(power) {
@@ -86,13 +177,13 @@ impl Game {
                 self.journey.omen = true;
                 format!("Light Shaping floods the passages and marks nearby threats.{fat_msg}")
             }
-            PowerId::SecondSight => {
+            PowerId::SecondSight | PowerId::NatureReading => {
                 let mut found = 0;
                 for y in -4..=4 {
                     for x in -4..=4 {
                         let q = [self.pos[0] + x, self.pos[1] + y];
                         let c = at(self.map(), q);
-                        if matches!(c, 'X' | 'O' | 'V' | 'B' | 'K') {
+                        if matches!(c, 'X' | 'O' | 'V' | 'B' | 'K' | 'F' | 'U') {
                             if !self.floors[self.depth].seen.contains(&q) {
                                 self.floors[self.depth].seen.push(q);
                             }
@@ -104,7 +195,28 @@ impl Game {
                     }
                 }
                 self.journey.omen = true;
-                format!("Second Sight pierces the stone ({found} traps exposed, landmarks glimpsed).")
+                format!("{} pierces the stone ({found} traps exposed, landmarks glimpsed).{fat_msg}", power.name())
+            }
+            PowerId::SenseMinds | PowerId::BeastLink => {
+                let k_pos = find(self.map(), 'K');
+                if self.depth > 0 && !self.floors[self.depth].seen.contains(&k_pos) {
+                    self.floors[self.depth].seen.push(k_pos);
+                }
+                self.journey.omen = true;
+                self.hero.danger = 0;
+                format!("{} reads every heartbeat on this floor (Warden marked, patrols evaded).{fat_msg}", power.name())
+            }
+            PowerId::Scrying | PowerId::ObjectReading => {
+                if self.depth > 0 {
+                    for ch in ['S', 'K', 'B', 'F', 'U', 'O', 'L'] {
+                        let p = find(self.map(), ch);
+                        if at(self.map(), p) != '#' && !self.floors[self.depth].seen.contains(&p) {
+                            self.floors[self.depth].seen.push(p);
+                        }
+                    }
+                }
+                self.journey.omen = true;
+                format!("{} reveals all major landmarks across the floor!{fat_msg}", power.name())
             }
             PowerId::Cure => {
                 let die = self.roll_check();
@@ -135,6 +247,11 @@ impl Game {
                 self.journey.guard = true;
                 format!("A shimmering Ward surrounds thee (+3 Defense for 1 hour).{fat_msg}")
             }
+            PowerId::PsychicShield => {
+                self.hero.casting.psychic_shield_until = self.minutes + 60;
+                self.journey.guard = true;
+                format!("Psychic Shield fortifies thy mind (+3 Defense & +3 Will for 1 hour).{fat_msg}")
+            }
             PowerId::EnhanceAbility => {
                 self.hero.casting.enhance_until = self.minutes + 60;
                 format!("Enhance Ability sharpens thy focus (+2 key ability for 1 hour).{fat_msg}")
@@ -143,13 +260,41 @@ impl Game {
                 self.hero.casting.weapon_until = self.minutes + 60;
                 format!("Flames dance along thy weapon (+2 fire damage for 1 hour).{fat_msg}")
             }
-            PowerId::MindTouch => {
-                self.hero.casting.mind_until = self.minutes + 60;
-                format!("Mind Touch opens thy perception (+4 Diplomacy & Sense Motive for 1 hour).{fat_msg}")
+            PowerId::SupernaturalWeapon => {
+                self.hero.casting.weapon_until = self.minutes + 60;
+                format!("Sacred bronze light consecrates thy blade (+2 Atk, +3 Dmg for 1 hour).{fat_msg}")
             }
-            PowerId::TruthReading => {
+            PowerId::GhostTouch => {
+                self.hero.casting.ghost_touch_until = self.minutes + 60;
+                format!("Ghost Touch wreathes thy weapon (+2 vs Undead & Spirit foes for 1 hour).{fat_msg}")
+            }
+            PowerId::PsychicWeapon => {
+                self.hero.casting.psychic_weapon_until = self.minutes + 60;
+                format!("A crystalline Psychic Weapon coalesces (+3 psychic damage for 1 hour).{fat_msg}")
+            }
+            PowerId::MindOverBody => {
+                self.heat = 100;
+                self.journey.cold = 0;
+                self.fatigue = (self.fatigue - 1).max(0);
+                format!("Mind Over Body stills the winter chill (+100 Heat, -1 fatigue).{fat_msg}")
+            }
+            PowerId::MindTouch | PowerId::TruthReading | PowerId::MindReading | PowerId::MindProbe | PowerId::HeartReading => {
                 self.hero.casting.mind_until = self.minutes + 60;
-                format!("Truth-Reading attunes thine ear to every falsehood.{fat_msg}")
+                if self.depth > 0 {
+                    let w = Foe::new(self.depth as i32, true);
+                    self.record_assessed(w.kind);
+                }
+                format!("{} opens thy perception (+4 Diplomacy & Sense Motive, Warden saves glimpsed).{fat_msg}", power.name())
+            }
+            PowerId::HeartShaping => {
+                self.hero.casting.mind_until = self.minutes + 60;
+                if self.depth == 0 {
+                    if let Some(res) = crate::social::ResidentId::from_tile(self.tile()) {
+                        self.resident_mut(res).attitude = self.resident_mut(res).attitude.shift(1);
+                        return format!("Heart Shaping warms {}'s spirit (+1 Attitude)!{fat_msg}", res.name());
+                    }
+                }
+                format!("Heart Shaping radiates calm warmth (+4 social poise for 1 hour).{fat_msg}")
             }
             _ => format!("{} can only be directed at a target.", power.name()),
         }
@@ -158,6 +303,9 @@ impl Game {
     /// True20 Conviction spends (Core + Trungeon Role Abilities).
     pub fn spend_conviction(&mut self, cmd: &str) -> String {
         if cmd == "rewind" {
+            if self.hero.ironbell {
+                return text("Ironbell Mode forbids Conviction Rewind — stand fast!");
+            }
             return self.perform_rewind();
         }
         if self.conviction <= 0 {
@@ -172,10 +320,7 @@ impl Game {
                     return text("No Bruised or Hurt conditions to clear.");
                 }
                 self.conviction -= 1;
-                format!(
-                    "Determination! All Bruised & Hurt conditions cleared ({}).",
-                    self.health.label()
-                )
+                format!("Determination! All Bruised & Hurt conditions cleared ({}).", self.health.label())
             }
             "talent" => {
                 if self.role() != Role::Adept {
@@ -222,11 +367,7 @@ impl Game {
                 } else {
                     self.health.recover();
                 }
-                format!(
-                    "Instant Recovery! Condition: {} • Fatigue {}/4.",
-                    self.health.label(),
-                    self.fatigue
-                )
+                format!("Instant Recovery! Condition: {} • Fatigue {}/4.", self.health.label(), self.fatigue)
             }
             "surge" => {
                 if self.hero.extra_effort {
@@ -249,11 +390,94 @@ impl Game {
     }
 
     pub fn fight(&mut self, cmd: &str) -> String {
-        // Allow Conviction abilities without consuming the foe's free turn (Core reaction timing!)
+        // Free reactions & target switching (do NOT consume a combat turn!)
         if let Some(sub) = cmd.strip_prefix("conviction ") {
             return self.spend_conviction(sub);
         }
-        // Legacy "rally" alias -> maps cleanly to role core ability or Instant Recovery so existing scripts & reflexes stay smooth!
+        if let Some(tidx_s) = cmd.strip_prefix("target ") {
+            let idx = tidx_s.trim().parse::<usize>().unwrap_or(0);
+            if idx == 0 || self.foes.is_empty() {
+                if let Some(f) = &self.foe {
+                    return format!("Targeting {} (front).", f.name);
+                }
+                return text("No target to switch to.");
+            }
+            let swap_i = (idx - 1) % self.foes.len();
+            if let Some(cur) = self.foe.take() {
+                let next = std::mem::replace(&mut self.foes[swap_i], cur);
+                let name = next.name.clone();
+                self.foe = Some(next);
+                return format!("Switched target to {}!", name);
+            }
+        }
+        if cmd == "target_next" {
+            if !self.foes.is_empty() {
+                if let Some(cur) = self.foe.take() {
+                    self.foes.push(cur);
+                    let next = self.foes.remove(0);
+                    let name = next.name.clone();
+                    self.foe = Some(next);
+                    return format!("Targeting {}!", name);
+                }
+            }
+            return text("Only one foe stands before thee.");
+        }
+
+        // Belt consumables in combat!
+        if let Some(item) = cmd.strip_prefix("use ") {
+            return self.use_consumable(item);
+        }
+
+        // Class Signature Free/Standard Actions: Rage, Smite, Inspire!
+        if cmd == "rage" {
+            if !self.has_feature(Feature::Rage) {
+                return text("Requires the Frost-Reaver's Rage feat.");
+            }
+            if self.hero.raging_rounds > 0 {
+                return text("Battle fury is already burning in thy veins!");
+            }
+            let dur = (4 + self.scores()[2].max(1) + self.feature_count(Feature::Rage)).max(4);
+            self.hero.raging_rounds = dur;
+            return format!(
+                "RAGE! (+{} Atk/Dmg, +{} Toughness, +2 Will, -2 Def for {dur} rounds!)",
+                2 + (self.feature_count(Feature::Rage) - 1) / 2,
+                2 + (self.feature_count(Feature::Rage) - 1) / 2
+            );
+        }
+        if cmd == "smite" {
+            if !self.has_feature(Feature::SmiteOpponent) {
+                return text("Requires the Bell-Knight's Smite Opponent feat.");
+            }
+            if self.hero.smite_primed {
+                return text("Smite Opponent is already primed on thy blade!");
+            }
+            self.hero.smite_primed = true;
+            return text("Smite Opponent primed! Thy next strike adds CHA to Attack & +Lv/2 to Damage!");
+        }
+        if cmd == "inspire" {
+            if !self.has_feature(Feature::Inspire) {
+                return text("Requires the Bell-Skald's Inspire feat.");
+            }
+            let die = self.roll_check();
+            let perf = self.skill_total(SkillId::Perform);
+            let dc = 12;
+            let ok = die + perf >= dc;
+            let ranks = self.feature_count(Feature::Inspire).clamp(1, 6);
+            let bonus = if ok { (1 + (ranks - 1) / 2).clamp(1, 4) } else { 1 };
+            self.hero.inspire_bonus = bonus;
+            self.push_roll(RollRecord::new(
+                "Inspire (Perform)",
+                die,
+                perf,
+                dc,
+                ok,
+                format!("+{bonus} Atk/Dmg/Saves"),
+                format!("Perform {perf:+}"),
+            ));
+            return format!("Bell-Skald's ballad rings through the stone! (+{bonus} Attack, Damage & Saves!)");
+        }
+
+        // Legacy "rally" alias -> role core ability or Instant Recovery
         if cmd == "rally" {
             if self.conviction <= 0 {
                 return text("No Conviction remaining. Honor thy Nature or rest.");
@@ -294,7 +518,7 @@ impl Game {
             let die = self.roll_check();
             let esc = self.skill_total(SkillId::EscapeArtist).max(self.scores()[1] + self.combat_base() / 2);
             let foe_dc = 10 + f.spec().agility_size.max(0) + f.level / 3;
-            let escaped = die + esc >= foe_dc || self.depth == 0 || f.rounds >= 1;
+            let escaped = die + esc >= foe_dc || self.depth == 0 || f.rounds >= 1 || f.keeper;
             self.push_roll(RollRecord::new(
                 "Retreat",
                 die,
@@ -321,17 +545,14 @@ impl Game {
             }
         }
 
-        // In-combat Parley for intelligent foes!
         if let Some(approach) = cmd.strip_prefix("parley ") {
             return self.combat_parley(approach);
         }
 
-        // Combat maneuvers (Feint, Demoralize, Assess, Trip)
         if let Some(maneuver) = cmd.strip_prefix("maneuver ") {
             return self.combat_maneuver(maneuver);
         }
 
-        // Explicit supernatural power cast (`cast fire_shaping`, `cast elemental_blast`, `cast cure`, etc.)
         if let Some(pname) = cmd.strip_prefix("cast ") {
             let Some(power) = PowerId::from_str(pname) else {
                 return text("Unknown supernatural power.");
@@ -339,7 +560,6 @@ impl Game {
             return self.combat_cast(power);
         }
 
-        // Standard combat actions + tradeoffs
         if !matches!(
             cmd,
             "attack" | "power" | "guard" | "power_attack" | "defensive" | "all_out" | "accurate"
@@ -347,13 +567,13 @@ impl Game {
             return text("Choose a combat action.");
         }
 
-        // Legacy "power" button -> smartly dispatches by Path!
-        // Wizard -> ElementalBlast/FireShaping; Cleric -> Cure if injured else DrainVitality/Fire;
-        // Warrior -> Power Attack / Drive (NO casting fatigue!); Expert -> Feint/Sneak Strike!
+        // Smart Path Signature "power" dispatch for ALL 11 paths!
         if cmd == "power" {
             match self.hero.path {
                 PathId::Wizard => {
-                    return self.combat_cast(if self.knows_power(PowerId::ElementalBlast) {
+                    return self.combat_cast(if !self.foes.is_empty() && self.knows_power(PowerId::FireShaping) {
+                        PowerId::FireShaping
+                    } else if self.knows_power(PowerId::ElementalBlast) {
                         PowerId::ElementalBlast
                     } else {
                         PowerId::FireShaping
@@ -370,12 +590,61 @@ impl Game {
                         return self.combat_cast(PowerId::Cure);
                     }
                 }
+                PathId::Psion => {
+                    if self.knows_power(PowerId::PsychicBlast) {
+                        return self.combat_cast(PowerId::PsychicBlast);
+                    } else if self.knows_power(PowerId::Bliss) {
+                        return self.combat_cast(PowerId::Bliss);
+                    } else if self.knows_power(PowerId::PsychicWeapon)
+                        && !self.hero.casting.psychic_weapon_active(self.minutes)
+                    {
+                        return self.combat_cast(PowerId::PsychicWeapon);
+                    } else if self.knows_power(PowerId::PsychicShield)
+                        && !self.hero.casting.psychic_shield_active(self.minutes)
+                    {
+                        return self.combat_cast(PowerId::PsychicShield);
+                    } else {
+                        return self.combat_strike("accurate");
+                    }
+                }
+                PathId::Barbarian => {
+                    if self.hero.raging_rounds == 0 {
+                        let dur = (4 + self.scores()[2].max(1) + self.feature_count(Feature::Rage)).max(4);
+                        self.hero.raging_rounds = dur;
+                    }
+                    return self.combat_strike("power_attack");
+                }
+                PathId::BellKnight => {
+                    if !self.health.is_sound() && self.knows_power(PowerId::Cure) && self.power_cost() {
+                        return self.combat_cast(PowerId::Cure);
+                    }
+                    if self.has_feature(Feature::SmiteOpponent) {
+                        self.hero.smite_primed = true;
+                    }
+                    return self.combat_strike("power_attack");
+                }
+                PathId::Ranger => {
+                    if self.has_feature(Feature::RangedPin) {
+                        return self.combat_maneuver("pin");
+                    }
+                    return self.combat_strike("accurate");
+                }
+                PathId::Bard => {
+                    if self.hero.inspire_bonus == 0 {
+                        let _ = self.fight("inspire");
+                    }
+                    if self.knows_power(PowerId::MassSuggestion) && !self.foes.is_empty() && self.power_cost() {
+                        return self.combat_cast(PowerId::MassSuggestion);
+                    }
+                    if self.knows_power(PowerId::Suggestion) && self.power_cost() {
+                        return self.combat_cast(PowerId::Suggestion);
+                    }
+                    return self.combat_strike("accurate");
+                }
                 PathId::Fighter | PathId::Defender => {
-                    // Warrior Power Attack — pure True20 martial tradeoff, ZERO casting fatigue!
                     return self.combat_strike("power_attack");
                 }
                 PathId::Thief | PathId::Assassin => {
-                    // Expert Feint + Precision strike (if FastFeint or already flat-footed -> strike, else Feint!)
                     let already_open = self.foe.as_ref().is_some_and(|f| f.flat_footed || f.track.stunned);
                     if already_open || self.has_feature(Feature::FastFeint) {
                         if !already_open {
@@ -394,9 +663,14 @@ impl Game {
 
     fn combat_parley(&mut self, approach: &str) -> String {
         let mut f = self.foe.take().unwrap();
-        if !f.is_intelligent() {
+        let can_empathy = approach == "empathy" && f.is_beast() && self.has_feature(Feature::WildEmpathy);
+        if !f.is_intelligent() && !can_empathy {
             self.foe = Some(f);
-            return text("This creature has no mind for parley!");
+            return text(if self.has_feature(Feature::WildEmpathy) {
+                "Use Parley (Wild Empathy) to calm beasts!"
+            } else {
+                "This creature has no mind for parley!"
+            });
         }
         self.advance();
         if self.health.dying {
@@ -405,6 +679,7 @@ impl Game {
         let dc = f.attitude.improve_dc() + f.level / 2;
         let (skill, bonus_extra, label) = match approach {
             "diplomacy" => (SkillId::Diplomacy, self.reputation() / 2, "Parley (Diplomacy)"),
+            "empathy" => (SkillId::Survival, 2 + self.reputation() / 2, "Parley (Wild Empathy)"),
             "bluff" => (SkillId::Bluff, 0, "Parley (Bluff)"),
             "intimidate" => (SkillId::Intimidate, self.reputation() / 2, "Parley (Intimidate)"),
             "bribe" => {
@@ -419,11 +694,11 @@ impl Game {
             }
             _ => {
                 self.foe = Some(f);
-                return text("Choose diplomacy, bluff, intimidate, or bribe.");
+                return text("Choose diplomacy, bluff, intimidate, bribe, or empathy.");
             }
         };
         let die = self.roll_check();
-        let mod_total = self.skill_total(skill) + bonus_extra;
+        let mod_total = self.skill_total(skill) + bonus_extra + if f.fascinated { 4 } else { 0 };
         let total = die + mod_total;
         let ok = total >= dc;
         let shift = if total >= dc + 5 { 2 } else if ok { 1 } else { 0 };
@@ -434,11 +709,7 @@ impl Game {
             mod_total,
             dc,
             ok,
-            if ok {
-                format!("Attitude -> {}", f.attitude.name())
-            } else {
-                "Unmoved".into()
-            },
+            if ok { format!("Attitude -> {}", f.attitude.name()) } else { "Unmoved".into() },
             format!("{} {:+} + Mod {:+}", skill.name(), self.skill_total(skill), bonus_extra),
         ));
         if f.attitude >= Attitude::Friendly || (approach == "intimidate" && total >= dc + 5) {
@@ -451,12 +722,11 @@ impl Game {
             }
             self.foes.clear();
             self.hero.reputation += 1;
-            let verb = if approach == "intimidate" {
+            return if approach == "intimidate" {
                 format!("{name} breaks and yields the passage! (+1 Reputation)")
             } else {
                 format!("{name} lowers its weapon ({}). The passage is yours without bloodshed! (+1 Reputation)", f.attitude.name())
             };
-            return verb;
         }
         if ok {
             f.shaken = approach == "intimidate";
@@ -483,6 +753,9 @@ impl Game {
         let ok = die + bluff >= dc;
         if ok {
             self.foe.as_mut().unwrap().flat_footed = true;
+            if self.has_feature(Feature::SetUp) {
+                self.hero.setup_bonus = 2;
+            }
         }
         let rec = RollRecord::new(
             "Feint (Bluff)",
@@ -518,7 +791,7 @@ impl Game {
                     (f.level, f.will)
                 };
                 let die = self.roll_check();
-                let skill = if self.has_feature(Feature::Taunt) {
+                let skill = if self.has_feature(Feature::Taunt) || self.has_feature(Feature::Aggravate) {
                     SkillId::Bluff
                 } else {
                     SkillId::Intimidate
@@ -528,6 +801,9 @@ impl Game {
                 let ok = die + bonus >= dc;
                 if ok {
                     self.foe.as_mut().unwrap().shaken = true;
+                    if self.has_feature(Feature::SetUp) {
+                        self.hero.setup_bonus = 2;
+                    }
                 }
                 self.push_roll(RollRecord::new(
                     "Demoralize",
@@ -585,7 +861,8 @@ impl Game {
                     10 + f.attack.max(f.fort)
                 };
                 let die = self.roll_check();
-                let bonus = self.combat_base() + self.scores()[0].max(self.scores()[1]);
+                let overrun = i32::from(self.has_feature(Feature::Overrun)) * 3;
+                let bonus = self.combat_base() + self.scores()[0].max(self.scores()[1]) + overrun;
                 let ok = die + bonus >= dc;
                 if ok {
                     let f = self.foe.as_mut().unwrap();
@@ -599,7 +876,7 @@ impl Game {
                     dc,
                     ok,
                     if ok { "Tripped & Prone" } else { "Kept footing" },
-                    format!("Combat+Abil {bonus:+}"),
+                    format!("Combat+Abil+Overrun {bonus:+}"),
                 ));
                 if ok {
                     return text("Tripped! The foe crashes down and loses its counterattack.");
@@ -607,9 +884,108 @@ impl Game {
                     text("The foe keeps its footing.")
                 }
             }
+            "pin" => {
+                if !self.has_feature(Feature::RangedPin) {
+                    return text("Requires Frost-Strider's Ranged Pin feat.");
+                }
+                let def = self.foe.as_ref().unwrap().effective_defense(false);
+                let die = self.roll_check();
+                let atk = self.attack();
+                let ok = hits(die, atk, def);
+                self.push_roll(RollRecord::new(
+                    "Ranged Pin",
+                    die,
+                    atk,
+                    def,
+                    ok,
+                    if ok { "Pinned & Flat-Footed!" } else { "Missed" },
+                    format!("Bow Atk {atk:+} vs {def}"),
+                ));
+                if ok {
+                    let f = self.foe.as_mut().unwrap();
+                    f.flat_footed = true;
+                    f.track.stunned = true;
+                    return text("Ranged Pin! Your arrow nails its cloak to the stone (no counterattack!).");
+                }
+                text("The pinning arrow glances off stone.")
+            }
+            "fascinate" => {
+                if !self.has_feature(Feature::Fascinate) {
+                    return text("Requires Bell-Skald's Fascinate feat.");
+                }
+                let (lvl, will) = {
+                    let f = self.foe.as_ref().unwrap();
+                    (f.level, f.will)
+                };
+                let die = self.roll_check();
+                let perf = self.skill_total(SkillId::Perform);
+                let dc = 10 + lvl / 2 + will.max(0);
+                let ok = die + perf >= dc;
+                self.push_roll(RollRecord::new(
+                    "Fascinate (Perform)",
+                    die,
+                    perf,
+                    dc,
+                    ok,
+                    if ok { "Captivated! (-2 Def, +4 Parley)" } else { "Resisted" },
+                    format!("Perform {perf:+}"),
+                ));
+                if ok {
+                    let f = self.foe.as_mut().unwrap();
+                    f.fascinated = true;
+                    f.flat_footed = true;
+                    return text("Your haunting melody captivates the foe! (No counterattack, +4 Parley!)");
+                }
+                text("The foe shakes off your melody.")
+            }
             _ => return text("Unknown maneuver."),
         };
         self.enemy_turn(summary, 0, false)
+    }
+
+    fn splash_aoe_flankers(&mut self, label: &str, dmg: i32, dc: i32, use_will: bool, burn: bool) -> String {
+        if self.foes.is_empty() {
+            return String::new();
+        }
+        let mut felled = 0usize;
+        let mut hit_count = 0usize;
+        let mut survivors = Vec::new();
+        let flankers = std::mem::take(&mut self.foes);
+        for mut fl in flankers {
+            let sdie = self.roll();
+            let save_mod = if use_will { fl.will } else { fl.reflex };
+            let saved = sdie + save_mod >= dc;
+            if !saved {
+                hit_count += 1;
+                if dmg > 0 {
+                    let (_, trec) = fl.track.save_detailed(self.roll(), fl.toughness, dmg, true);
+                    self.push_roll(trec);
+                } else {
+                    fl.shaken = true;
+                    fl.flat_footed = true;
+                    fl.fascinated = true;
+                }
+                if burn {
+                    fl.burning = 2;
+                }
+            }
+            if fl.is_down() {
+                felled += 1;
+                self.hero.victories += 1;
+                self.hero.hunts += 1;
+                self.silver += 4 + fl.level;
+            } else {
+                survivors.push(fl);
+            }
+        }
+        self.foes = survivors;
+        if felled > 0 {
+            format!(" [AoE {label}: {hit_count} flankers caught, {felled} felled!]")
+        } else if hit_count > 0 {
+            format!(" [AoE {label}: {hit_count} flankers struck!]")
+        } else {
+            String::new()
+        }
     }
 
     fn combat_cast(&mut self, power: PowerId) -> String {
@@ -626,18 +1002,19 @@ impl Game {
         let _ = self.cast_fatigue_check(power);
         let surge = if std::mem::take(&mut self.hero.extra_effort) { 4 } else { 0 };
         let empower = self.feature_count(Feature::Empower) * 2;
+        let dc = self.power_save_dc() + surge;
 
         match power {
             PowerId::Cure => {
                 let die = self.roll_check();
                 let bonus = self.power_bonus(PowerId::Cure) + surge;
-                let dc = 10 + self.health.wounds * 2;
-                let ok = die + bonus >= dc;
+                let heal_dc = 10 + self.health.wounds * 2;
+                let ok = die + bonus >= heal_dc;
                 self.push_roll(RollRecord::new(
                     "Cure",
                     die,
                     bonus,
-                    dc,
+                    heal_dc,
                     ok,
                     if ok { "Recovered" } else { "Failed" },
                     format!("Cure {bonus:+}"),
@@ -654,6 +1031,23 @@ impl Game {
                 self.hero.casting.ward_until = self.minutes + 60;
                 self.enemy_turn(text("Ward flares (+3 Defense)!"), 3, false)
             }
+            PowerId::PsychicShield => {
+                self.hero.casting.psychic_shield_until = self.minutes + 60;
+                self.enemy_turn(text("Psychic Shield flares (+3 Defense & +3 Will)!"), 3, false)
+            }
+            PowerId::PsychicReflection => {
+                self.hero.casting.psychic_reflect_until = self.minutes + 60;
+                self.enemy_turn(text("Psychic Reflection mirrors hostile mental attacks!"), 2, false)
+            }
+            PowerId::PsychicTrap => {
+                self.hero.casting.psychic_trap_active = true;
+                self.enemy_turn(text("Psychic Trap primed! Next foe to strike you suffers mental backlash."), 1, false)
+            }
+            PowerId::MindOverBody => {
+                self.heat = 100;
+                self.fatigue = (self.fatigue - 1).max(0);
+                self.enemy_turn(text("Mind Over Body clears cold & 1 fatigue!"), 2, false)
+            }
             PowerId::EnhanceAbility => {
                 self.hero.casting.enhance_until = self.minutes + 60;
                 self.enemy_turn(text("Enhance Ability surges (+2 key ability)!"), 0, false)
@@ -662,9 +1056,30 @@ impl Game {
                 self.hero.casting.weapon_until = self.minutes + 60;
                 self.enemy_turn(text("Flames wreathe thy blade (+2 fire damage)!"), 0, true)
             }
+            PowerId::SupernaturalWeapon => {
+                self.hero.casting.weapon_until = self.minutes + 60;
+                self.enemy_turn(text("Sacred bronze flame wreathes thy weapon (+2 Atk, +3 Dmg)!"), 0, true)
+            }
+            PowerId::GhostTouch => {
+                self.hero.casting.ghost_touch_until = self.minutes + 60;
+                self.enemy_turn(text("Ghost Touch aligns thy weapon against spirits & undead!"), 0, false)
+            }
+            PowerId::PsychicWeapon => {
+                self.hero.casting.psychic_weapon_until = self.minutes + 60;
+                self.enemy_turn(text("A violet Psychic Weapon ignites in thy palm (+3 psychic dmg)!"), 0, false)
+            }
+            PowerId::MindReading => {
+                let kind = self.foe.as_ref().unwrap().kind;
+                self.record_assessed(kind);
+                self.journey.omen = true;
+                if let Some(f) = &mut self.foe {
+                    f.assessed = true;
+                    f.flat_footed = true;
+                }
+                self.enemy_turn(text("Mind Reading strips away the foe's intent (Assessed & Flat-Footed)!"), 2, false)
+            }
             PowerId::LightShaping => {
                 let mut f = self.foe.take().unwrap();
-                let dc = self.power_save_dc() + surge;
                 let ref_die = self.roll();
                 let saved = ref_die + f.reflex >= dc;
                 let mut extra = if !saved {
@@ -674,7 +1089,6 @@ impl Game {
                 } else {
                     "Shields its eyes.".to_owned()
                 };
-                // Vampires take real burn from Light Shaping!
                 if f.kind == 12 {
                     let tdie = self.roll();
                     let (tmsg, trec) = f.track.save_detailed(tdie, f.toughness, 5 + empower, true);
@@ -684,6 +1098,7 @@ impl Game {
                         return self.finish_foe(f, extra);
                     }
                 }
+                self.check_boss_phase(&mut f);
                 self.foe = Some(f);
                 self.enemy_turn(format!("Light Shaping flares! {extra}"), 0, false)
             }
@@ -712,35 +1127,90 @@ impl Game {
                     format!("Spell Atk {atk:+} vs Def {def}"),
                 ));
                 let mut summary = format!("You {roll}{atk:+} vs {def}");
+                let dmg = (if is_blast { 4 } else { 3 })
+                    + self.scores()[self.hero.path.power_ability_index()]
+                    + self.level / 3
+                    + self.weapon / 2
+                    + empower
+                    + if roll == 20 { 3 } else { 0 };
                 if hit {
-                    let dmg = (if is_blast { 4 } else { 3 })
-                        + self.scores()[self.hero.path.power_ability_index()]
-                        + self.level / 3
-                        + self.weapon / 2
-                        + empower
-                        + if roll == 20 { 3 } else { 0 };
                     let (tmsg, trec) = f.track.save_detailed(self.roll(), f.toughness, dmg, true);
                     self.push_roll(trec);
                     if power == PowerId::FireShaping {
-                        f.burning = 2; // ongoing flame & halts Troll regrowth!
+                        f.burning = 2;
                     }
                     summary.push_str(&format!("  •  {} ({tmsg})", f.track.label()));
-                    if f.is_down() {
-                        return self.finish_foe(f, summary);
-                    }
-                    if f.track.wounds > old_wounds {
-                        self.foe = Some(f);
-                        return format!("{summary}   /   Stunned. No counterattack.");
-                    }
                 } else {
                     summary.push_str("  miss");
+                }
+                // Fire Shaping is an AoE flame cone — scorch flankers too!
+                if power == PowerId::FireShaping {
+                    summary.push_str(&self.splash_aoe_flankers("Fire Cone", (dmg - 1).max(2), dc, false, true));
+                }
+                if f.is_down() {
+                    return self.finish_foe(f, summary);
+                }
+                let phase_msg = self.check_boss_phase(&mut f);
+                if !phase_msg.is_empty() {
+                    summary.push_str(&format!("  •  {phase_msg}"));
+                }
+                if hit && f.track.wounds > old_wounds {
+                    self.foe = Some(f);
+                    return format!("{summary}   /   Stunned. No counterattack.");
                 }
                 self.foe = Some(f);
                 self.enemy_turn(summary, 0, true)
             }
-            PowerId::ColdShaping | PowerId::DrainVitality => {
+            PowerId::PsychicBlast | PowerId::Severance => {
                 let mut f = self.foe.take().unwrap();
-                let dc = self.power_save_dc() + surge;
+                let old_wounds = f.track.wounds;
+                let widen = self.has_feature(Feature::WidenPowerBlast);
+                let focus = i32::from(self.has_feature(Feature::SupernaturalFocusPsychicBlast)) * 3;
+                let save_dc = dc + focus + if widen { 2 } else { 0 };
+                let wdie = self.roll();
+                let saved = wdie + f.will >= save_dc;
+                let dmg = (if power == PowerId::Severance { 6 } else { 4 })
+                    + self.scores()[self.hero.path.power_ability_index()]
+                    + self.level / 3
+                    + empower;
+                self.push_roll(RollRecord::new(
+                    power.name(),
+                    wdie,
+                    f.will,
+                    save_dc,
+                    !saved,
+                    if !saved { "Mind Shattered!" } else { "Half impact" },
+                    format!("Foe Will {:+} vs DC {save_dc}", f.will),
+                ));
+                let applied = if saved { (dmg / 2).max(1) } else { dmg };
+                let (tmsg, trec) = f.track.save_detailed(self.roll(), f.toughness, applied, true);
+                self.push_roll(trec);
+                let mut summary = format!("{} tears through {} ({tmsg})", power.name(), f.name);
+                if power == PowerId::PsychicBlast {
+                    summary.push_str(&self.splash_aoe_flankers(
+                        if widen { "Widened Psychic Blast" } else { "Psychic Blast" },
+                        applied,
+                        save_dc,
+                        true,
+                        false,
+                    ));
+                }
+                if f.is_down() {
+                    return self.finish_foe(f, summary);
+                }
+                let phase_msg = self.check_boss_phase(&mut f);
+                if !phase_msg.is_empty() {
+                    summary.push_str(&format!("  •  {phase_msg}"));
+                }
+                if !saved && (f.track.wounds > old_wounds || power == PowerId::Severance) {
+                    self.foe = Some(f);
+                    return format!("{summary}   /   Stunned. No counterattack.");
+                }
+                self.foe = Some(f);
+                self.enemy_turn(summary, 0, false)
+            }
+            PowerId::ColdShaping | PowerId::DrainVitality | PowerId::Pain => {
+                let mut f = self.foe.take().unwrap();
                 let fdie = self.roll();
                 let saved = fdie + f.fort >= dc;
                 self.push_roll(RollRecord::new(
@@ -752,13 +1222,18 @@ impl Game {
                     if !saved { "Afflicted" } else { "Resisted" },
                     format!("Foe Fort {:+} vs DC {dc}", f.fort),
                 ));
-                let summary = if !saved {
+                let mut summary = if !saved {
                     f.fatigued = (f.fatigued + 1).min(3);
                     if power == PowerId::DrainVitality {
                         self.health.recover();
                         let (_, trec) = f.track.save_detailed(self.roll(), f.toughness, 4 + empower, true);
                         self.push_roll(trec);
                         format!("Drain Vitality saps foe & mends thee ({})!", f.track.label())
+                    } else if power == PowerId::Pain {
+                        let (_, trec) = f.track.save_detailed(self.roll(), f.toughness, 5 + empower, true);
+                        self.push_roll(trec);
+                        f.shaken = true;
+                        format!("Neural Pain racks {} ({})!", f.name, f.track.label())
                     } else {
                         f.track.stunned = true;
                         format!("Cold Shaping numbs {} (fatigued & stunned)!", f.name)
@@ -766,8 +1241,15 @@ impl Game {
                 } else {
                     format!("{} resists {}.", f.name, power.name())
                 };
+                if power == PowerId::ColdShaping {
+                    summary.push_str(&self.splash_aoe_flankers("Frost Wave", 2 + empower / 2, dc, false, false));
+                }
                 if f.is_down() {
                     return self.finish_foe(f, summary);
+                }
+                let phase_msg = self.check_boss_phase(&mut f);
+                if !phase_msg.is_empty() {
+                    summary.push_str(&format!("  •  {phase_msg}"));
                 }
                 if f.track.stunned {
                     f.track.stunned = false;
@@ -777,17 +1259,63 @@ impl Game {
                 self.foe = Some(f);
                 self.enemy_turn(summary, 0, false)
             }
+            PowerId::Bliss | PowerId::Sleep | PowerId::Calm | PowerId::HeartShaping | PowerId::Suggestion | PowerId::MassSuggestion | PowerId::Dominate | PowerId::MindShaping | PowerId::BeastLink => {
+                let mut f = self.foe.take().unwrap();
+                let wdie = self.roll();
+                let saved = wdie + f.will >= dc;
+                self.push_roll(RollRecord::new(
+                    power.name(),
+                    wdie,
+                    f.will,
+                    dc,
+                    !saved,
+                    if !saved { "Mind Swayed!" } else { "Resisted" },
+                    format!("Foe Will {:+} vs DC {dc}", f.will),
+                ));
+                let mut summary = if !saved {
+                    match power {
+                        PowerId::Sleep | PowerId::Dominate | PowerId::MindShaping if !f.is_milestone_boss() => {
+                            f.track.unconscious = true;
+                            let msg = format!("{} overcomes {} completely!", power.name(), f.name);
+                            return self.finish_foe(f, msg);
+                        }
+                        PowerId::Calm | PowerId::HeartShaping | PowerId::BeastLink => {
+                            f.attitude = f.attitude.shift(2);
+                            f.fascinated = true;
+                            format!("{} softens {}'s hostility (Attitude -> {})!", power.name(), f.name, f.attitude.name())
+                        }
+                        _ => {
+                            f.track.stunned = true;
+                            f.flat_footed = true;
+                            f.shaken = true;
+                            format!("{} overwhelms {} (Stunned & Flat-Footed)!", power.name(), f.name)
+                        }
+                    }
+                } else {
+                    format!("{} resists {}.", f.name, power.name())
+                };
+                if power == PowerId::MassSuggestion {
+                    summary.push_str(&self.splash_aoe_flankers("Mass Suggestion", 0, dc, true, false));
+                }
+                if f.track.stunned || f.fascinated {
+                    f.track.stunned = false;
+                    self.foe = Some(f);
+                    return format!("{summary}   /   No counterattack!");
+                }
+                self.foe = Some(f);
+                self.enemy_turn(summary, 0, false)
+            }
             PowerId::MoveObject => {
                 let mut f = self.foe.take().unwrap();
                 let die = self.roll_check();
                 let bonus = self.power_bonus(PowerId::MoveObject) + surge;
-                let dc = 10 + f.fort.max(f.reflex);
-                let ok = die + bonus >= dc;
+                let mdc = 10 + f.fort.max(f.reflex);
+                let ok = die + bonus >= mdc;
                 self.push_roll(RollRecord::new(
                     "Move Object",
                     die,
                     bonus,
-                    dc,
+                    mdc,
                     ok,
                     if ok { "Hurled back" } else { "Stood firm" },
                     format!("Power {bonus:+}"),
@@ -805,26 +1333,86 @@ impl Game {
         }
     }
 
+    /// Multi-phase Milestone Warden transitions (Floors 5, 10, 15, and 20 The Last Kobold!)
+    fn check_boss_phase(&mut self, f: &mut Foe) -> String {
+        if !f.is_milestone_boss() || f.is_down() {
+            return String::new();
+        }
+        let target_phase: u8 = if f.track.wounds >= 2 {
+            3
+        } else if f.track.wounds >= 1 || f.track.hurt >= 2 {
+            2
+        } else {
+            1
+        };
+        if target_phase <= f.boss_phase {
+            return String::new();
+        }
+        f.boss_phase = target_phase;
+        match (f.level, target_phase) {
+            (5, 2) => {
+                f.attack += 1;
+                f.damage += 1;
+                "PHASE 2: Frost-Warden enters Glacial Frenzy (+1 Atk/Dmg)!".into()
+            }
+            (5, 3) => {
+                f.damage += 2;
+                "PHASE 3: Warden roars — ice shatters the arches (+2 Dmg)!".into()
+            }
+            (10, 2) => {
+                f.defense += 1;
+                self.heat = (self.heat - 10).max(0);
+                "PHASE 2: Bell-Resonance Surge chills the chamber (-10 Heat)!".into()
+            }
+            (10, 3) => {
+                f.attack += 2;
+                "PHASE 3: Unstoppable Minotaur Charge (+2 Attack)!".into()
+            }
+            (15, 2) => {
+                self.heat = (self.heat - 14).max(0);
+                "PHASE 2: Deep Forge Flash-Freeze (-14 Heat)!".into()
+            }
+            (15, 3) => {
+                f.damage += 2;
+                "PHASE 3: Cinder-Frost Overdrive (+2 Damage)!".into()
+            }
+            (20, 2) => {
+                if self.foes.is_empty() {
+                    self.foes.push(Foe::spawn(0, 14, false));
+                }
+                "PHASE 2: The Last Kobold sounds his horn — a Royal Tunnel Guard leaps in!".into()
+            }
+            (20, 3) => {
+                f.attack += 2;
+                f.damage += 2;
+                "PHASE 3: TWENTIETH BELL TOLL! The Crowned Kobold fights with legendary fury!".into()
+            }
+            _ => String::new(),
+        }
+    }
+
     fn combat_strike(&mut self, cmd: &str) -> String {
         self.advance();
         if self.health.dying {
             return self.rescue();
         }
+        self.hero.duel_round += 1;
         let mut f = self.foe.take().unwrap();
         let old_wounds = f.track.wounds;
         let surge = if std::mem::take(&mut self.hero.extra_effort) { 4 } else { 0 };
+        let setup = std::mem::take(&mut self.hero.setup_bonus);
         let omen = std::mem::take(&mut self.journey.omen);
+        let smite = std::mem::take(&mut self.hero.smite_primed);
+        let smite_atk = if smite { self.scores()[5].max(1) } else { 0 };
+        let smite_dmg = if smite { (self.level / 2).max(2) } else { 0 };
+        let charge_dmg = if self.hero.duel_round == 1 && self.has_feature(Feature::SpiritedCharge) { 3 } else { 0 };
+        let undead_bonus = if f.is_undead() && (self.has_feature(Feature::GhostTouch) || self.hero.casting.ghost_touch_active(self.minutes)) { 2 } else { 0 };
 
-        // True20 Attack/Defense/Damage Tradeoffs!
         let (atk_mod, dmg_mod, block) = match cmd {
             "guard" => (
                 -3,
                 0,
-                if self.has_feature(Feature::ImprovedDefense) || self.training[1] >= 3 {
-                    6
-                } else {
-                    4
-                },
+                if self.has_feature(Feature::ImprovedDefense) || self.training[1] >= 3 { 6 } else { 4 },
             ),
             "power_attack" => {
                 let shift = (2 + self.level / 5).min(5);
@@ -837,41 +1425,42 @@ impl Game {
         };
 
         let is_fire_weapon = self.hero.casting.weapon_active(self.minutes);
-        let atk = self.attack() + atk_mod + surge + if omen { 2 } else { 0 };
+        let atk = self.attack() + atk_mod + surge + setup + smite_atk + if omen { 2 } else { 0 };
         let foe_ff = f.flat_footed || f.track.stunned || omen;
-        let defense = f.effective_defense(omen);
+        let imp_prec = i32::from(self.has_feature(Feature::ImprovedPreciseShot)) * 2;
+        let defense = (f.effective_defense(omen) - imp_prec).max(5);
         let roll = self.roll_check();
         let hit = hits(roll, atk, defense);
 
-        // True20 Critical Threat + Confirmation Roll!
         let mut crit_confirmed = false;
         if hit && roll >= self.crit_threat() {
             let confirm = self.roll();
             crit_confirmed = hits(confirm, atk, defense);
         }
 
-        // Sneak Attack bonus if foe is flat-footed / feinted / stunned!
         let sneak_picks = self.feature_count(Feature::SneakAttack);
-        let sneak_bonus = if hit && foe_ff && sneak_picks > 0 {
-            1 + sneak_picks
+        let sneak_bonus = if hit && foe_ff && sneak_picks > 0 { 1 + sneak_picks } else { 0 };
+
+        let label = if smite {
+            "Smite Opponent"
+        } else if cmd == "power_attack" {
+            "Power Attack"
+        } else if cmd == "guard" {
+            "Defend & Strike"
         } else {
-            0
+            "Attack"
         };
 
         self.push_roll(RollRecord::new(
-            if cmd == "power_attack" {
-                "Power Attack"
-            } else if cmd == "guard" {
-                "Defend & Strike"
-            } else {
-                "Attack"
-            },
+            label,
             roll,
             atk,
             defense,
             hit,
             if crit_confirmed {
                 "CRITICAL HIT"
+            } else if hit && smite {
+                "SMITE HIT!"
             } else if hit && sneak_bonus > 0 {
                 "Sneak Attack!"
             } else if hit {
@@ -879,20 +1468,30 @@ impl Game {
             } else {
                 "Miss"
             },
-            format!("Atk {:+} Tradeoff {:+} vs Def {defense}", self.attack(), atk_mod),
+            format!("Atk {:+} Tradeoff {:+} vs Def {defense}", self.attack(), atk_mod + smite_atk + setup),
         ));
 
         let mut summary = format!("You {roll}{atk:+} vs {defense}");
         if hit {
-            let damage = (self.melee_damage() + dmg_mod + sneak_bonus + if crit_confirmed { 3 } else { 0 }).max(1);
+            let damage = (self.melee_damage()
+                + dmg_mod
+                + sneak_bonus
+                + smite_dmg
+                + charge_dmg
+                + undead_bonus
+                + if crit_confirmed { 3 } else { 0 })
+            .max(1);
             let (tmsg, trec) = f.track.save_detailed(self.roll(), f.toughness, damage, true);
             self.push_roll(trec);
             f.flat_footed = false;
+            f.fascinated = false;
             if sneak_bonus > 0 && self.has_feature(Feature::CripplingStrike) {
                 f.fatigued = (f.fatigued + 1).min(3);
             }
             let tag = if crit_confirmed {
                 "CRIT! "
+            } else if smite {
+                "SMITE! "
             } else if sneak_bonus > 0 {
                 "Sneak! "
             } else {
@@ -901,6 +1500,10 @@ impl Game {
             summary.push_str(&format!("  •  {tag}{} ({tmsg})", f.track.label()));
             if f.is_down() {
                 return self.finish_foe(f, summary);
+            }
+            let phase_msg = self.check_boss_phase(&mut f);
+            if !phase_msg.is_empty() {
+                summary.push_str(&format!("  •  {phase_msg}"));
             }
             if f.track.wounds > old_wounds {
                 f.track.clear_round_stuns();
@@ -919,11 +1522,11 @@ impl Game {
         if !f.keeper {
             self.hero.hunts += 1;
         }
-        let loot = if f.keeper {
-            6 + f.level * 2
-        } else {
-            4 + f.level
-        };
+        if self.depth == 0 && matches!(f.kind, 19 | 20) {
+            self.hero.muggings_stopped += 1;
+            self.hero.town_threat = (self.hero.town_threat - 1).max(0);
+        }
+        let loot = if f.keeper { 6 + f.level * 2 } else { 4 + f.level };
         self.silver += loot;
         let floor = &mut self.floors[self.depth];
         if f.keeper {
@@ -932,9 +1535,9 @@ impl Game {
         }
         self.log.push(summary);
 
-        // Multi-foe queue (e.g., 2 Alley Cutpurses or Footpads!) + True20 Cleave!
+        // Multi-foe queue + True20 Cleave / Great Cleave!
         if let Some(mut next_foe) = self.foes.pop() {
-            let cleave_note = if self.has_feature(Feature::Cleave) {
+            let cleave_note = if self.has_feature(Feature::Cleave) || self.has_feature(Feature::GreatCleave) {
                 let roll = self.roll();
                 let atk = self.attack();
                 let def = next_foe.effective_defense(false);
@@ -949,7 +1552,7 @@ impl Game {
                 String::new()
             };
             if next_foe.is_down() {
-                let msg = format!("Cleave fells {}!", next_foe.name);
+                let msg = format!("{} fells {}!", if self.has_feature(Feature::GreatCleave) { "Great Cleave" } else { "Cleave" }, next_foe.name);
                 return self.finish_foe(next_foe, msg);
             }
             let next_name = next_foe.name.clone();
@@ -957,6 +1560,15 @@ impl Game {
             return format!("{} falls (+{loot}s).{cleave_note} {} steps up!", f.name, next_name);
         }
 
+        // End of combat cleanup (Rage end fatigue unless Tireless!)
+        if self.hero.raging_rounds > 0 {
+            self.hero.raging_rounds = 0;
+            if !self.has_feature(Feature::Tireless) {
+                self.fatigue = (self.fatigue + 1).min(4);
+            }
+        }
+        self.hero.inspire_bonus = 0;
+        self.hero.smite_primed = false;
         self.hero.draining_defense = false;
         format!(
             "{} falls. +{loot} silver. {}",
@@ -976,7 +1588,15 @@ impl Game {
         f.rounds += 1;
         f.track.clear_round_stuns();
 
-        // Ongoing Fire Shaping burn
+        // Tick Rage duration
+        if self.hero.raging_rounds > 0 {
+            self.hero.raging_rounds -= 1;
+            if self.hero.raging_rounds == 0 && !self.has_feature(Feature::Tireless) {
+                self.fatigue = (self.fatigue + 1).min(4);
+                self.log.push(text("Rage subsides (+1 fatigue)."));
+            }
+        }
+
         if f.burning > 0 {
             f.burning -= 1;
             let (_, trec) = f.track.save_detailed(self.roll(), f.toughness, 2, true);
@@ -987,7 +1607,6 @@ impl Game {
             }
         }
 
-        // Bestiary Special Traits (every 3rd round unless blocked or countered!)
         let special = f.rounds % 3 == 0 && block <= 0;
         let mut bonus_dmg = 0;
         if special {
@@ -1001,18 +1620,14 @@ impl Game {
                     self.food = (self.food - 1).max(0);
                     self.log.push(text("Gnaw! A ration is lost."));
                 }
-                TraitKind::Dread => {
-                    let die = self.roll();
-                    let dc = 11 + f.level / 3;
-                    if die + self.will() < dc {
-                        self.fatigue = (self.fatigue + 1).min(4);
-                        self.log.push(text("Dread chills thy marrow: +1 fatigue."));
-                    }
-                }
-                TraitKind::Fascinate | TraitKind::VampireGaze => {
-                    let die = self.roll();
+                TraitKind::Dread | TraitKind::Fascinate | TraitKind::VampireGaze => {
+                    let mut die = self.roll();
                     let dc = 12 + f.level / 2;
-                    let ok = die + self.will() >= dc;
+                    let mut ok = die + self.will() >= dc;
+                    if !ok && self.has_feature(Feature::SecondChanceMental) {
+                        die = self.roll();
+                        ok = die + self.will() >= dc;
+                    }
                     self.push_roll(RollRecord::new(
                         f.trait_kind().name(),
                         die,
@@ -1022,7 +1637,10 @@ impl Game {
                         if ok { "Resisted" } else { "Dazed & Fatigued" },
                         format!("Will {:+}", self.will()),
                     ));
-                    if !ok {
+                    if ok && self.hero.casting.psychic_reflect_active(self.minutes) {
+                        f.shaken = true;
+                        self.log.push(text("Psychic Reflection bounces the mental attack back!"));
+                    } else if !ok {
                         self.fatigue = (self.fatigue + 1).min(4);
                         self.health.dazed = true;
                     }
@@ -1063,7 +1681,7 @@ impl Game {
                     ));
                     let chill = if ok && self.has_feature(Feature::Evasion) {
                         0
-                    } else if ok || self.has_feature(Feature::ElementalResistance) {
+                    } else if ok || self.has_feature(Feature::ElementalResistance) || self.has_feature(Feature::ImprovedEvasion) {
                         7
                     } else {
                         15
@@ -1074,7 +1692,6 @@ impl Game {
                     bonus_dmg = 3;
                 }
                 TraitKind::CrownedVeteran => {
-                    // The Last Kobold's signature finale special: Ringing Toll!
                     let die = self.roll();
                     let dc = 16;
                     let ok = die + self.will() >= dc;
@@ -1089,13 +1706,22 @@ impl Game {
             }
         }
 
-        // Defender's Indomitable: every attack against Defender forces a Will save!
         if self.has_feature(Feature::Indomitable) && !f.shaken {
             let wdie = self.roll();
             let dc = 10 + self.level / 2 + self.scores()[2];
             if wdie + f.will < dc {
                 f.shaken = true;
                 self.log.push(text("Indomitable! Foe's nerve breaks (-2 Atk/Def)."));
+            }
+        }
+
+        // Psychic Trap backlash on foe attack!
+        if std::mem::take(&mut self.hero.casting.psychic_trap_active) {
+            let (_, ptrec) = f.track.save_detailed(self.roll(), f.toughness, 4 + self.level / 4, true);
+            self.push_roll(ptrec);
+            summary.push_str(&format!("  •  Psychic Trap snaps ({})!", f.track.label()));
+            if f.is_down() {
+                return self.finish_foe(f, summary);
             }
         }
 
@@ -1107,7 +1733,6 @@ impl Game {
         .max(5);
         let hit = hits(roll, atk, defense);
 
-        // Defender Draining Defense: foe loses stamina on every attack
         if self.hero.draining_defense {
             f.fatigued = (f.fatigued + 1).min(3);
         }
@@ -1120,19 +1745,12 @@ impl Game {
             if roll == 20 && hits(self.roll(), atk, defense) {
                 crit = 3;
             }
-            let (check, trec) = self.health.save_detailed(
-                sav,
-                bonus,
-                f.damage + crit + bonus_dmg,
-                lethal,
-            );
+            let (check, trec) = self.health.save_detailed(sav, bonus, f.damage + crit + bonus_dmg, lethal);
             let took_no_harm = trec.success;
             self.push_roll(trec);
-            self.log
-                .push(format!("{} {roll}{atk:+} vs {defense}   {check}", f.name));
+            self.log.push(format!("{} {roll}{atk:+} vs {defense}   {check}", f.name));
             summary.push_str(&format!("    /    Foe hits  •  {check}"));
 
-            // Defender Armored Counterattack!
             if took_no_harm && self.has_feature(Feature::ArmoredCounterattack) {
                 let croll = self.roll();
                 if hits(croll, self.attack(), f.effective_defense(false)) {
@@ -1146,7 +1764,6 @@ impl Game {
             }
         } else {
             summary.push_str(&format!("    /    Foe {roll}{atk:+} vs {defense}  miss"));
-            // Defender Counterattack Opportunity!
             if self.has_feature(Feature::CounterattackOpportunity) {
                 let croll = self.roll();
                 if hits(croll, self.attack(), f.effective_defense(false)) {

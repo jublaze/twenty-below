@@ -22,7 +22,7 @@ func configure(active:bool):
 		fx.volume_db=-5 if id!="step" else -14
 		fx.max_polyphony=4
 		voices[id]=fx
-	for sid in ["crit","cure","sneak","block","rewind","cold"]:
+	for sid in ["crit","cure","sneak","block","rewind","cold","rage","psion","bard","bow","victory"]:
 		var sp:=AudioStreamPlayer.new()
 		add_child(sp)
 		sp.stream=synth_fx(sid)
@@ -33,7 +33,7 @@ func configure(active:bool):
 
 func synth_fx(kind:String)->AudioStreamWAV:
 	var sr:=22050
-	var dur:float={"crit":0.78,"cure":0.92,"sneak":0.36,"block":0.42,"rewind":0.85,"cold":0.58}.get(kind,0.5)
+	var dur:float={"crit":0.78,"cure":0.92,"sneak":0.36,"block":0.42,"rewind":0.85,"cold":0.58,"rage":0.82,"psion":0.76,"bard":0.84,"bow":0.38,"victory":1.15}.get(kind,0.5)
 	var samples:=int(sr*dur)
 	var data:=PackedByteArray()
 	data.resize(samples*2)
@@ -79,6 +79,36 @@ func synth_fx(kind:String)->AudioStreamWAV:
 				var shimmer:=0.32*sin(TAU*1318.5*t)+0.24*sin(TAU*1760.0*t)+0.18*sin(TAU*2637.0*t)
 				var crackle:=rng.randf_range(-0.45,0.45)*(0.5+0.5*sin(TAU*42.0*t))*exp(-7.0*t)
 				v=(shimmer+crackle)*env
+			"rage":
+				# Deep brass warhorn & primal battle rumble
+				var env:=minf(t*20.0,1.0)*exp(-2.4*t)
+				var f:=lerpf(110.0,146.83,minf(u*2.5,1.0))
+				v=(0.46*sin(TAU*f*t)+0.28*sin(TAU*f*2.0*t)+0.18*sin(TAU*f*3.0*t)+rng.randf_range(-0.22,0.22)*exp(-6.0*t))*env
+			"psion":
+				# Harmonic crystalline telepathic chord shimmer
+				var env:=minf(t*35.0,1.0)*exp(-3.4*t)
+				var vibr:=1.0+0.015*sin(TAU*14.0*t)
+				v=(0.35*sin(TAU*523.25*vibr*t)+0.28*sin(TAU*783.99*vibr*t)+0.22*sin(TAU*1046.5*t)+0.14*sin(TAU*1567.98*t))*env
+			"bard":
+				# Warm medieval lute strummed triad (G3-D4-B4-D5)
+				var env:=minf(t*45.0,1.0)*exp(-3.2*t)
+				var s1:=sin(TAU*196.0*t)*exp(-2.8*t)
+				var s2:=sin(TAU*293.66*t)*clampf((t-0.05)*18.0,0.0,1.0)*exp(-3.2*maxf(t-0.05,0.0))
+				var s3:=sin(TAU*493.88*t)*clampf((t-0.10)*18.0,0.0,1.0)*exp(-3.6*maxf(t-0.10,0.0))
+				var s4:=sin(TAU*587.33*t)*clampf((t-0.15)*18.0,0.0,1.0)*exp(-3.8*maxf(t-0.15,0.0))
+				v=(0.32*s1+0.26*s2+0.24*s3+0.22*s4)*env
+			"bow":
+				# Crisp recurve bowstring twang + arrow whoosh
+				var f:=lerpf(380.0,190.0,u)
+				var env:=minf(t*220.0,1.0)*exp(-10.5*t)
+				v=(0.45*sin(TAU*f*t)+0.25*sin(TAU*f*2.2*t)+rng.randf_range(-0.42,0.42)*exp(-16.0*t))*env
+			"victory":
+				# Triumphant ascending silver bell fanfare (D4-A4-D5-F#5)
+				var n1:=sin(TAU*293.66*t)*exp(-2.6*t)
+				var n2:=sin(TAU*440.0*t)*clampf((t-0.16)*20.0,0.0,1.0)*exp(-2.4*maxf(t-0.16,0.0))
+				var n3:=sin(TAU*587.33*t)*clampf((t-0.32)*20.0,0.0,1.0)*exp(-2.2*maxf(t-0.32,0.0))
+				var n4:=sin(TAU*739.99*t)*clampf((t-0.48)*20.0,0.0,1.0)*exp(-2.0*maxf(t-0.48,0.0))
+				v=0.30*(n1+n2+n3+n4)
 		data.encode_s16(i*2,int(clampf(v,-0.98,0.98)*32000.0))
 	var wav:=AudioStreamWAV.new()
 	wav.mix_rate=sr
