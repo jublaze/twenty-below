@@ -1,6 +1,15 @@
 use super::*;
+use crate::paths::{
+    Background, Feature, PathId, Role, SaveKind, SkillId, Vice, Virtue, ALL_SKILLS,
+    BONUS_SKILL_CHOICES, HUMAN_BONUS_FEATS,
+};
+use crate::powers::{effective_power_rank, CastingState, PowerId, ALL_POWERS};
+use crate::rules::{Attitude, RollRecord};
+use crate::social::{default_residents, ActiveScene, ResidentId, ResidentState};
 
-// Human creation and the silver economy. Money never uses floating point.
+// True20 Revised hero creation, six Trungeon-anchored role-paths,
+// six backgrounds, twenty live skills, Nature (Virtue & Vice), and silver economy.
+
 pub const RELICS: [(&str, &str); 20] = [
     (
         "Saint’s brass compass",
@@ -62,15 +71,20 @@ pub const RELICS: [(&str, &str); 20] = [
     ("A shard of dawn", "Thy shadow jumps back a pace."),
     ("Boots of the last watch", "They remember every step home."),
 ];
-pub const FEATS: [&str; 5] = [
+
+pub const FEATS: [&str; 6] = [
     "Dodge Focus",
     "Wealthy",
     "Great Fortitude",
     "Iron Will",
     "Lightning Reflexes",
+    "Connected",
 ];
+
 pub const KEYS: [&str; 6] = ["weapon", "boots", "ring", "armor", "shield", "cloak"];
-const KIT: [[&str; 5]; 7] = [
+
+const KIT: [[&str; 5]; 9] = [
+    // 0: Warrior Swords
     [
         "Short sword",
         "Arming sword",
@@ -78,6 +92,7 @@ const KIT: [[&str; 5]; 7] = [
         "Sun steel",
         "Sword of the watch",
     ],
+    // 1: Boots
     [
         "Bare feet",
         "Trail boots",
@@ -85,6 +100,7 @@ const KIT: [[&str; 5]; 7] = [
         "Wyrmhide boots",
         "Seven-league boots",
     ],
+    // 2: Rings
     [
         "No ring",
         "Tin signet",
@@ -92,7 +108,9 @@ const KIT: [[&str; 5]; 7] = [
         "Eye of glass",
         "Band of the North",
     ],
+    // 3: Armor
     ["Clothes", "Leather", "Mail", "Brigandine", "Star plate"],
+    // 4: Shields
     [
         "No shield",
         "Buckler",
@@ -100,6 +118,7 @@ const KIT: [[&str; 5]; 7] = [
         "Tower shield",
         "Winter gate",
     ],
+    // 5: Cloaks
     [
         "No cloak",
         "Wool cloak",
@@ -107,6 +126,7 @@ const KIT: [[&str; 5]; 7] = [
         "Court mantle",
         "Royal ermine",
     ],
+    // 6: Wizard Staves
     [
         "Ash staff",
         "Yew staff",
@@ -114,8 +134,25 @@ const KIT: [[&str; 5]; 7] = [
         "Staff of sparks",
         "Starfall staff",
     ],
+    // 7: Cleric Maces
+    [
+        "Ash mace",
+        "Iron flanged mace",
+        "Bell-brass mace",
+        "Sunlit morningstar",
+        "Censer of Dawn",
+    ],
+    // 8: Expert Daggers / Stilettos
+    [
+        "Belt dagger",
+        "Misericorde",
+        "Glass stiletto",
+        "Whisper blade",
+        "Shadowfang",
+    ],
 ];
-const WIZARD: [[&str; 5]; 2] = [
+
+const WIZARD_ARMOR: [[&str; 5]; 2] = [
     [
         "Clothes",
         "Padded robe",
@@ -131,9 +168,14 @@ const WIZARD: [[&str; 5]; 2] = [
         "Moon aegis",
     ],
 ];
-#[derive(Clone, Default, Serialize, Deserialize)]
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Hero {
+    pub path: PathId,
+    pub background: Background,
+    pub virtue: Virtue,
+    pub vice: Vice,
     pub ability: [i32; 6],
     pub feat: usize,
     pub bonus_skill: usize,
@@ -148,66 +190,350 @@ pub struct Hero {
     pub patrols: u32,
     pub finds: [bool; 21],
     pub relics: Vec<String>,
+    pub reputation: i32,
+    pub casting: CastingState,
+    pub expertise_skill: Option<SkillId>,
+    pub expertise_until: u64,
+    pub improved_next: bool,
+    pub extra_effort: bool,
+    pub draining_defense: bool,
+    pub residents: Vec<ResidentState>,
+    pub seen_species: Vec<usize>,
+    pub assessed_species: Vec<usize>,
+    pub resolved_scenes: Vec<String>,
+    pub active_scene: Option<ActiveScene>,
+    pub stronghouse_raided: bool,
+    pub rolls: Vec<RollRecord>,
+    pub risk_since_payday: bool,
 }
+
+impl Default for Hero {
+    fn default() -> Self {
+        Self::for_path(PathId::Fighter)
+    }
+}
+
 impl Hero {
     pub fn start(wizard: bool) -> Self {
+        Self::for_path(if wizard {
+            PathId::Wizard
+        } else {
+            PathId::Fighter
+        })
+    }
+
+    pub fn for_path(path: PathId) -> Self {
         Self {
-            ability: if wizard {
-                [0, 1, 1, 2, 2, 0]
-            } else {
-                [2, 2, 1, 0, 1, 0]
+            path,
+            background: Background::Human,
+            virtue: match path {
+                PathId::Cleric => Virtue::Kindness,
+                PathId::Defender => Virtue::Patience,
+                PathId::Fighter => Virtue::Diligence,
+                PathId::Wizard => Virtue::Humility,
+                PathId::Thief => Virtue::Charity,
+                PathId::Assassin => Virtue::Temperance,
             },
-            ..Default::default()
+            vice: match path {
+                PathId::Thief => Vice::Greed,
+                PathId::Assassin => Vice::Envy,
+                PathId::Fighter => Vice::Wrath,
+                PathId::Wizard => Vice::Pride,
+                PathId::Defender => Vice::Sloth,
+                PathId::Cleric => Vice::Pride,
+            },
+            ability: path.suggested_abilities(),
+            feat: 0,
+            bonus_skill: 0,
+            boots: 0,
+            ring: 0,
+            shield: 0,
+            pennies: 0,
+            interest: 0,
+            victories: 0,
+            hunts: 0,
+            danger: 0,
+            patrols: 0,
+            finds: [false; 21],
+            relics: Vec::new(),
+            reputation: 0,
+            casting: CastingState::default(),
+            expertise_skill: None,
+            expertise_until: 0,
+            improved_next: false,
+            extra_effort: false,
+            draining_defense: false,
+            residents: default_residents(),
+            seen_species: Vec::new(),
+            assessed_species: Vec::new(),
+            resolved_scenes: Vec::new(),
+            active_scene: None,
+            stronghouse_raided: false,
+            rolls: Vec::new(),
+            risk_since_payday: true,
         }
     }
+
     pub fn valid(&self) -> bool {
         self.valid_draft() && self.ability.iter().sum::<i32>() == 6
     }
+
     fn valid_draft(&self) -> bool {
         (0..10000).contains(&self.pennies)
             && (0..=12).contains(&self.danger)
             && self.feat < FEATS.len()
-            && self.bonus_skill < 3
-            && self.ability.iter().all(|x| (0..=5).contains(x))
+            && self.bonus_skill < BONUS_SKILL_CHOICES.len()
+            && self.ability.iter().all(|x| (-2..=5).contains(x))
             && self.ability.iter().sum::<i32>() <= 6
             && [self.boots, self.ring, self.shield]
                 .iter()
                 .all(|n| (0..=4).contains(n))
     }
-    pub fn custom(wizard: bool, choice: &str) -> Option<Self> {
-        Self::draft(wizard, choice).filter(Self::valid)
+
+    /// Supports both 1.2 8-field format (`a0..a5,feat,skill`) and
+    /// 2.0 11-field format (`a0..a5,feat,skill,bg_idx,virtue_idx,vice_idx`).
+    pub fn custom_path(path: PathId, choice: &str) -> Option<Self> {
+        Self::draft_path(path, choice).filter(Self::valid)
     }
+
+    #[allow(dead_code)]
+    pub fn custom(wizard: bool, choice: &str) -> Option<Self> {
+        Self::custom_path(
+            if wizard {
+                PathId::Wizard
+            } else {
+                PathId::Fighter
+            },
+            choice,
+        )
+    }
+
+    #[allow(dead_code)]
     pub fn draft(wizard: bool, choice: &str) -> Option<Self> {
+        Self::draft_path(
+            if wizard {
+                PathId::Wizard
+            } else {
+                PathId::Fighter
+            },
+            choice,
+        )
+    }
+
+    pub fn draft_path(path: PathId, choice: &str) -> Option<Self> {
         let v = choice
             .split(',')
             .map(str::parse::<i32>)
             .collect::<Result<Vec<_>, _>>()
             .ok()?;
-        if v.len() != 8 {
+        if v.len() != 8 && v.len() != 11 {
             return None;
         }
-        let mut hero = Self::start(wizard);
+        // In v1.2/2.0 standard point buy, raw scores are 0..=5 (before racial mods)
+        if v[..6].iter().any(|x| !(0..=5).contains(x)) {
+            return None;
+        }
+        if v[6] < 0 || v[6] as usize >= FEATS.len() {
+            return None;
+        }
+        let max_skills = if v.len() == 8 { 3 } else { BONUS_SKILL_CHOICES.len() };
+        if v[7] < 0 || v[7] as usize >= max_skills {
+            return None;
+        }
+        let mut hero = Self::for_path(path);
         hero.ability.copy_from_slice(&v[..6]);
         hero.feat = v[6] as usize;
         hero.bonus_skill = v[7] as usize;
+        if v.len() == 11 {
+            let bg = usize::try_from(v[8]).ok()?;
+            let vi = usize::try_from(v[9]).ok()?;
+            let vc = usize::try_from(v[10]).ok()?;
+            hero.background = *crate::paths::ALL_BACKGROUNDS.get(bg)?;
+            hero.virtue = *crate::paths::ALL_VIRTUES.get(vi)?;
+            hero.vice = *crate::paths::ALL_VICES.get(vc)?;
+        }
         hero.valid_draft().then_some(hero)
     }
 }
+
 impl Game {
+    pub fn role(&self) -> Role {
+        self.hero.path.role()
+    }
+
     pub fn scores(&self) -> [i32; 6] {
         let mut a = self.hero.ability;
-        for i in 0..self.level / 6 {
-            a[if self.wizard { [3, 4, 2] } else { [0, 2, 1] }[i as usize]] += 1
+        let bg = self.hero.background.ability_mods();
+        for i in 0..6 {
+            a[i] += bg[i];
         }
+        let growth = self.hero.path.ability_growth();
+        for i in 0..(self.level / 6).min(3) {
+            a[growth[i as usize]] += 1;
+        }
+        // Fine cloaks raise Charisma (+1 at tier 3, +2 at tier 4)
         a[5] += (self.cloak - 2).max(0);
+        // Active Enhance Ability boosts path's primary ability by +2
+        if self.hero.casting.enhance_active(self.minutes) {
+            let key = match self.hero.path {
+                PathId::Fighter | PathId::Defender => 0,
+                PathId::Wizard => 3,
+                PathId::Cleric => 4,
+                PathId::Thief | PathId::Assassin => 1,
+            };
+            a[key] += 2;
+        }
         a
     }
-    pub fn wealth_score(&self) -> i32 {
-        5 + self.scores()[5] + 4 * i32::from(self.hero.feat == 1) + (self.wealth - 1)
+
+    pub fn features(&self) -> Vec<Feature> {
+        let mut list = self.hero.path.features_at_level(self.level);
+        if self.hero.background == Background::Human {
+            if let Some(&f) = HUMAN_BONUS_FEATS.get(self.hero.feat) {
+                list.push(f);
+            }
+        }
+        match self.hero.background {
+            Background::Dvegar => list.push(Feature::GreatFortitude),
+            Background::Gnodar => list.push(Feature::IronWill),
+            Background::Alfar | Background::Origkar => list.push(Feature::WeaponTraining),
+            _ => {}
+        }
+        list
     }
+
+    pub fn feature_count(&self, target: Feature) -> i32 {
+        let count = self.features().into_iter().filter(|&f| f == target).count() as i32;
+        match target {
+            Feature::Tough => count.min(5),
+            Feature::ImprovedDefense => count.min(2),
+            _ => count,
+        }
+    }
+
+    pub fn has_feature(&self, target: Feature) -> bool {
+        self.feature_count(target) > 0
+    }
+
+    pub fn knows_power(&self, power: PowerId) -> bool {
+        self.has_feature(power.feature())
+    }
+
+    pub fn known_powers(&self) -> Vec<PowerId> {
+        ALL_POWERS
+            .into_iter()
+            .filter(|&p| self.knows_power(p))
+            .collect()
+    }
+
+    pub fn power_bonus(&self, power: PowerId) -> i32 {
+        let rank = effective_power_rank(self.role(), self.level);
+        let key = self.scores()[self.hero.path.power_ability_index()];
+        let focus = match power {
+            PowerId::Cure if self.has_feature(Feature::SupernaturalFocusCure) => 3,
+            PowerId::ElementalBlast if self.has_feature(Feature::SupernaturalFocusBlast) => 3,
+            _ => 0,
+        };
+        rank + key + focus - self.health.penalty() - self.fatigue
+    }
+
+    pub fn power_save_dc(&self) -> i32 {
+        let key = self.scores()[self.hero.path.power_ability_index()];
+        let empower = self.feature_count(Feature::Empower) * 2;
+        10 + (self.level + 1) / 2 + key + empower
+    }
+
+    pub fn known_skills(&self) -> Vec<SkillId> {
+        let mut out: Vec<SkillId> = self.hero.path.starting_skills().to_vec();
+        // Human & Orig'kar receive one elective bonus trained skill
+        if matches!(
+            self.hero.background,
+            Background::Human | Background::Origkar
+        ) {
+            if let Some(&s) = BONUS_SKILL_CHOICES.get(self.hero.bonus_skill) {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        let int_slots = self.scores()[3].max(0) as usize;
+        let mut added = 0;
+        for &s in self.hero.path.int_bonus_skill_order() {
+            if added >= int_slots {
+                break;
+            }
+            if !out.contains(&s) {
+                out.push(s);
+                added += 1;
+            }
+        }
+        out
+    }
+
+    pub fn expertise_active_for(&self, skill: SkillId) -> bool {
+        self.hero.expertise_skill == Some(skill) && self.hero.expertise_until > self.minutes
+    }
+
+    pub fn skill_ranks(&self, skill: SkillId) -> i32 {
+        let base = if self.known_skills().contains(&skill) {
+            self.level + 3
+        } else {
+            0
+        };
+        let temp = if self.expertise_active_for(skill) { 4 } else { 0 };
+        base + temp
+    }
+
+    pub fn skill_total(&self, skill: SkillId) -> i32 {
+        let a = self.scores();
+        let ranks = self.skill_ranks(skill);
+        let abil = a[skill.ability_index()];
+        let bg = self.hero.background.skill_bonus(skill);
+        let focus = match skill {
+            SkillId::DisableDevice if self.has_feature(Feature::SkillFocusDisable) => 3,
+            SkillId::Search if self.has_feature(Feature::SkillFocusSearch) => 3,
+            SkillId::Medicine if self.has_feature(Feature::SkillFocusMedicine) => 3,
+            SkillId::Diplomacy if self.has_feature(Feature::SkillFocusDiplomacy) => 3,
+            _ => 0,
+        };
+        let extra = match skill {
+            SkillId::Notice if self.has_feature(Feature::LightSleeper) => 4,
+            SkillId::Stealth if self.has_feature(Feature::HideInPlainSight) => 4,
+            SkillId::Diplomacy | SkillId::GatherInfo
+                if self.depth == 0 && self.has_feature(Feature::Connected) =>
+            {
+                2
+            }
+            SkillId::Diplomacy | SkillId::SenseMotive
+                if self.hero.casting.mind_active(self.minutes) =>
+            {
+                4
+            }
+            _ => 0,
+        };
+        ranks + abil + bg + focus + extra
+    }
+
+    pub fn can_use_skill(&self, skill: SkillId) -> bool {
+        !skill.trained_only() || self.skill_ranks(skill) > 0
+    }
+
+    /// Legacy index bridge (0=Survival, 1=Search, 2=Sense Motive)
+    pub fn skill(&self, i: usize) -> i32 {
+        let id = [SkillId::Survival, SkillId::Search, SkillId::SenseMotive][i.min(2)];
+        self.skill_total(id)
+    }
+
+    pub fn wealth_score(&self) -> i32 {
+        5 + self.scores()[5]
+            + 4 * i32::from(self.has_feature(Feature::Wealthy))
+            + (self.wealth - 1)
+    }
+
     pub fn rate(&self) -> i64 {
         (20 + 6 * self.wealth_score() + 9 * self.scores()[5]) as i64
     }
+
     pub fn payday(&mut self) {
         let total = self.bank as i64 * self.rate() + self.hero.pennies;
         self.hero.pennies = total % 10000;
@@ -215,49 +541,157 @@ impl Game {
         self.bank = (self.bank as i64 + self.hero.interest as i64 + self.wealth as i64)
             .min(900_000_000) as i32;
     }
+
     pub fn combat_base(&self) -> i32 {
-        if self.wizard {
-            self.level / 2
+        self.role().combat_bonus(self.level)
+    }
+
+    fn lucky_bonus(&self) -> i32 {
+        if self.hero.background == Background::Haffin && self.scores()[5] >= 1 {
+            self.scores()[5]
         } else {
-            self.level
+            0
         }
     }
+
     pub fn fort(&self) -> i32 {
+        let base = if self.hero.path.good_save() == SaveKind::Fortitude {
+            Role::good_save_base(self.level)
+        } else {
+            Role::normal_save_base(self.level)
+        };
         self.scores()[2]
-            + if self.wizard {
-                self.level / 3
-            } else {
-                2 + self.level / 2
-            }
-            + 2 * i32::from(self.hero.feat == 2)
+            + base
+            + 2 * i32::from(self.has_feature(Feature::GreatFortitude))
+            + self.lucky_bonus()
             + self.training[1] / 2
     }
+
     pub fn reflex(&self) -> i32 {
-        self.scores()[1] + self.level / 3 + 2 * i32::from(self.hero.feat == 4) + self.hero.boots
+        let base = if self.hero.path.good_save() == SaveKind::Reflex {
+            Role::good_save_base(self.level)
+        } else {
+            Role::normal_save_base(self.level)
+        };
+        self.scores()[1]
+            + base
+            + 2 * i32::from(self.has_feature(Feature::LightningReflexes))
+            + self.lucky_bonus()
+            + self.hero.boots
     }
+
     pub fn will(&self) -> i32 {
+        let base = if self.hero.path.good_save() == SaveKind::Will {
+            Role::good_save_base(self.level)
+        } else {
+            Role::normal_save_base(self.level)
+        };
         self.scores()[4]
-            + if self.wizard {
-                2 + self.level / 2
-            } else {
-                self.level / 3
-            }
-            + 2 * i32::from(self.hero.feat == 3)
+            + base
+            + 2 * i32::from(self.has_feature(Feature::IronWill))
+            + self.lucky_bonus()
             + (self.training[2] + 1) / 2
             + self.hero.ring
     }
-    pub fn max_conviction(&self) -> i32 {
-        3 + (self.level - 1) / 2
+
+    pub fn tough(&self) -> i32 {
+        let small = if self.hero.background.is_small() { -1 } else { 0 };
+        let tough_feats = self.feature_count(Feature::Tough);
+        let def_roll = self.feature_count(Feature::DefensiveRoll);
+        let armor_val = self.armor * 2;
+        self.scores()[2] + small + armor_val + tough_feats + def_roll + (self.training[1] + 2) / 3
     }
-    pub fn skill(&self, i: usize) -> i32 {
-        let a = self.scores();
-        let ranks = if self.hero.bonus_skill == i {
-            self.level + 3
+
+    pub fn defence(&self) -> i32 {
+        let small = if self.hero.background.is_small() { 1 } else { 0 };
+        let dodge = self.feature_count(Feature::DodgeFocus);
+        let ward = if self.hero.casting.ward_active(self.minutes) {
+            3
         } else {
             0
         };
-        ranks + a[[4, 3, 4][i]]
+        let fat_pen = if self.has_feature(Feature::Tireless) {
+            self.fatigue / 2
+        } else {
+            self.fatigue
+        };
+        10 + self.combat_base()
+            + self.scores()[1]
+            + small
+            + self.hero.shield
+            + dodge
+            + ward
+            + self.training[1] / 2
+            - self.health.penalty()
+            - fat_pen
     }
+
+    pub fn attack(&self) -> i32 {
+        let small = if self.hero.background.is_small() { 1 } else { 0 };
+        let abil = match self.hero.path {
+            PathId::Fighter | PathId::Defender => self.scores()[0].max(self.scores()[1]),
+            PathId::Cleric => self.scores()[0].max(self.scores()[4]),
+            PathId::Wizard | PathId::Thief | PathId::Assassin => self.scores()[1],
+        };
+        let focus = i32::from(self.has_feature(Feature::AttackFocus))
+            + i32::from(self.has_feature(Feature::GreaterAttackFocus));
+        let fat_pen = if self.has_feature(Feature::Tireless) {
+            self.fatigue / 2
+        } else {
+            self.fatigue
+        };
+        self.combat_base()
+            + abil
+            + small
+            + focus
+            + self.weapon / 2
+            + (self.training[0] + 2) / 3
+            - self.health.penalty()
+            - fat_pen
+    }
+
+    pub fn melee_damage(&self) -> i32 {
+        let spec = i32::from(self.has_feature(Feature::AttackSpecialization))
+            + i32::from(self.has_feature(Feature::GreaterAttackSpecialization));
+        let elem = if self.hero.casting.weapon_active(self.minutes) {
+            2
+        } else {
+            0
+        };
+        let str_or_finesse = match self.hero.path {
+            PathId::Thief | PathId::Assassin => self.scores()[0].max(self.scores()[1] / 2),
+            _ => self.scores()[0],
+        };
+        self.hero.path.base_weapon_damage()
+            + str_or_finesse
+            + self.weapon
+            + spec
+            + elem
+            + self.training[0] / 3
+    }
+
+    pub fn crit_threat(&self) -> i32 {
+        let base = self.hero.path.base_crit_threat();
+        if self.has_feature(Feature::ImprovedCritical) {
+            21 - (21 - base) * 2
+        } else {
+            base
+        }
+    }
+
+    pub fn max_conviction(&self) -> i32 {
+        3 + (self.level - 1) / 2
+    }
+
+    pub fn reputation(&self) -> i32 {
+        let role_rep = if self.role() == Role::Adept {
+            1 + self.level / 4
+        } else {
+            (self.level + 1) / 4
+        };
+        role_rep + self.hero.reputation + (self.bells as i32 / 4)
+    }
+
     pub fn tier(&self, i: usize) -> i32 {
         [
             self.weapon,
@@ -268,17 +702,40 @@ impl Game {
             self.cloak,
         ][i]
     }
+
     fn item(&self, i: usize, t: usize) -> &'static str {
-        if self.wizard && (3..=4).contains(&i) {
-            WIZARD[i - 3][t]
+        if self.hero.path.uses_arcane_kit() && (3..=4).contains(&i) {
+            WIZARD_ARMOR[i - 3][t]
+        } else if i == 0 {
+            let row = match self.hero.path {
+                PathId::Wizard => 6,
+                PathId::Cleric => 7,
+                PathId::Thief | PathId::Assassin => 8,
+                PathId::Fighter | PathId::Defender => 0,
+            };
+            KIT[row][t]
         } else {
-            KIT[if i == 0 && self.wizard { 6 } else { i }][t]
+            KIT[i][t]
         }
     }
+
     pub fn price(&self, i: usize) -> i32 {
-        [12, 7, 11, 14, 10, 9][i] * [1, 3, 7, 15, 0][self.tier(i) as usize]
-            + (self.bells as i32 / 4) * 2
+        let raw = [12, 7, 11, 14, 10, 9][i] * [1, 3, 7, 15, 0][self.tier(i) as usize]
+            + (self.bells as i32 / 4) * 2;
+        // Friendly/Helpful Garrick gives a 15% discount!
+        let garrick_discount = self
+            .hero
+            .residents
+            .iter()
+            .find(|r| r.id == ResidentId::Garrick)
+            .is_some_and(|r| r.discount || r.attitude >= Attitude::Friendly);
+        if garrick_discount && raw > 3 {
+            (raw * 85) / 100
+        } else {
+            raw
+        }
     }
+
     pub fn upgrade(&mut self, i: usize) -> String {
         match i {
             0 => self.weapon += 1,
@@ -290,6 +747,7 @@ impl Game {
         };
         self.item(i, self.tier(i) as usize).into()
     }
+
     pub fn buy(&mut self, i: usize) -> String {
         if self.tier(i) >= 4 {
             return text("Thou hast the finest one already.");
@@ -301,67 +759,252 @@ impl Game {
         self.silver -= price;
         format!("Equipped {} for {price} silver.", self.upgrade(i))
     }
+
+    pub fn resident_mut(&mut self, id: ResidentId) -> &mut ResidentState {
+        if !self.hero.residents.iter().any(|r| r.id == id) {
+            self.hero.residents.push(ResidentState {
+                id,
+                attitude: id.default_attitude(),
+                met: false,
+                talked_today: false,
+                discount: false,
+            });
+        }
+        self.hero
+            .residents
+            .iter_mut()
+            .find(|r| r.id == id)
+            .unwrap()
+    }
+
+    pub fn award_nature(&mut self, virtue: Option<Virtue>, vice: Option<Vice>, occ_id: &str) -> Option<String> {
+        let claim_key = format!("nature:{occ_id}");
+        if self.hero.resolved_scenes.contains(&claim_key) {
+            return None;
+        }
+        let matched = virtue.is_some_and(|v| v == self.hero.virtue)
+            || vice.is_some_and(|v| v == self.hero.vice);
+        if !matched {
+            return None;
+        }
+        self.hero.resolved_scenes.push(claim_key);
+        let cap = self.max_conviction();
+        if self.conviction < cap {
+            self.conviction += 1;
+            Some(format!(
+                "Nature honored ({}) • +1 Conviction ({}/{cap}).",
+                if virtue.is_some_and(|v| v == self.hero.virtue) {
+                    self.hero.virtue.name()
+                } else {
+                    self.hero.vice.name()
+                },
+                self.conviction
+            ))
+        } else {
+            Some("Nature honored (Conviction already full).".into())
+        }
+    }
+
+    pub fn push_roll(&mut self, rec: RollRecord) {
+        self.log.push(rec.summary());
+        self.hero.rolls.push(rec);
+        if self.hero.rolls.len() > 24 {
+            self.hero.rolls.drain(..self.hero.rolls.len() - 24);
+        }
+    }
+
     pub fn sheet(&self) -> Value {
         let a = self.scores();
-        let gear:Vec<_>=(0..6).map(|i|{let t=self.tier(i) as usize;json!({"id":KEYS[i],"tier":t,"name":self.item(i,t),"next":self.item(i,(t+1).min(4)),"price":self.price(i)})}).collect();
-        let roles = if self.wizard {
-            [
-                "Fire Shaping",
-                "Lantern Light",
-                "Wardcraft",
-                "Staff training",
-            ]
-        } else {
-            ["Weapon Training", "Tough", "Drive", "Brace"]
-        };
-        let mut skills: Vec<(&str, usize)> = if self.wizard {
-            vec![
-                ("Concentration", 2),
-                ("Arcana", 3),
-                ("Medicine", 4),
-                ("Notice", 4),
-            ]
-        } else {
-            vec![("Climb", 0), ("Jump", 0), ("Intimidate", 5), ("Notice", 4)]
-        };
-        skills.push([("Survival", 4), ("Search", 3), ("Sense Motive", 4)][self.hero.bonus_skill]);
-        skills.extend(
-            [
-                ("Craft", 3),
-                ("Diplomacy", 5),
-                ("Ride", 1),
-                ("Swim", 0),
-                ("Stealth", 1),
-                ("Bluff", 5),
-            ]
-            .into_iter()
-            .take(a[3] as usize),
-        );
-        let known: Vec<_> = skills
-            .iter()
-            .map(|(s, i)| json!([s, self.level + 3, a[*i] + self.level + 3]))
+        let gear: Vec<_> = (0..6)
+            .map(|i| {
+                let t = self.tier(i) as usize;
+                json!({
+                    "id": KEYS[i],
+                    "tier": t,
+                    "name": self.item(i, t),
+                    "next": self.item(i, (t + 1).min(4)),
+                    "price": self.price(i)
+                })
+            })
             .collect();
-        json!({"abilities":a,"feat":FEATS[self.hero.feat],"role_feats":roles,"skills":known,
-  "base":self.combat_base(),"fort":self.fort(),"reflex":self.reflex(),"will":self.will(),
-  "reputation":if self.wizard{1+self.level/4}else{(self.level+1)/4},"wealth":self.wealth_score(),"rate":self.rate(),
-  "interest_next":(self.bank as i64*self.rate()+self.hero.pennies)/10000,
-  "gear":gear,"conviction":self.max_conviction(),"express":self.express(),"need":self.hunt_goal()})
+        let feats: Vec<_> = self
+            .features()
+            .into_iter()
+            .map(|f| json!({"name": f.name(), "summary": f.summary(), "is_power": f.is_power()}))
+            .collect();
+        let role_feats: Vec<_> = self
+            .features()
+            .into_iter()
+            .map(|f| f.name())
+            .collect();
+        let known_list = self.known_skills();
+        let skills: Vec<_> = ALL_SKILLS
+            .into_iter()
+            .filter(|s| known_list.contains(s) || self.expertise_active_for(*s))
+            .map(|s| json!([s.name(), self.skill_ranks(s), self.skill_total(s), s.use_summary(), s.id()]))
+            .collect();
+        let all_skills: Vec<_> = ALL_SKILLS
+            .into_iter()
+            .map(|s| {
+                json!({
+                    "id": s.id(),
+                    "name": s.name(),
+                    "ranks": self.skill_ranks(s),
+                    "total": self.skill_total(s),
+                    "trained": known_list.contains(&s),
+                    "usable": self.can_use_skill(s),
+                    "use": s.use_summary()
+                })
+            })
+            .collect();
+        let powers: Vec<_> = self
+            .known_powers()
+            .into_iter()
+            .map(|p| {
+                json!({
+                    "id": p.id(),
+                    "name": p.name(),
+                    "bonus": self.power_bonus(p),
+                    "dc": self.power_save_dc(),
+                    "fatigue_dc": self.hero.casting.fatigue_dc(self.level, p, self.minutes),
+                    "combat": p.combat_usable(),
+                    "field": p.field_usable(),
+                    "summary": p.feature().summary(),
+                })
+            })
+            .collect();
+        let next_unlock = if self.level < 20 {
+            self.hero.path.level_schedule()[(self.level - 1) as usize].name()
+        } else {
+            "Mastery Complete"
+        };
+        let mut casting_copy = self.hero.casting.clone();
+        casting_copy.check_abstinence(self.minutes);
+        let residents: Vec<_> = self
+            .hero
+            .residents
+            .iter()
+            .map(|r| {
+                json!({
+                    "id": r.id.id(),
+                    "name": r.id.name(),
+                    "title": r.id.role_title(),
+                    "attitude": r.attitude.name(),
+                    "attitude_rank": r.attitude as i32,
+                    "met": r.met,
+                    "tile": r.id.tile().to_string(),
+                })
+            })
+            .collect();
+        let codex: Vec<_> = rules::SPECIES
+            .iter()
+            .enumerate()
+            .map(|(idx, sp)| {
+                let seen = self.hero.seen_species.contains(&idx);
+                let assessed = self.hero.assessed_species.contains(&idx);
+                let mut level_rows = Vec::new();
+                let start_lv = sp.base_level.max(1);
+                let max_lv = if idx >= 19 { (start_lv + 8).min(20) } else { 20 };
+                for lv in start_lv..=max_lv {
+                    let keeper = idx == 0 && lv == 20;
+                    let sample = rules::Foe::spawn(idx, lv, keeper);
+                    level_rows.push(json!({
+                        "level": lv,
+                        "title": if keeper { "The Last Kobold" } else { sp.name },
+                        "attack": sample.attack,
+                        "defense": sample.defense,
+                        "toughness": sample.toughness,
+                        "damage": sample.damage,
+                        "fort": sample.fort,
+                        "reflex": sample.reflex,
+                        "will": sample.will,
+                    }));
+                }
+                json!({
+                    "kind": idx,
+                    "name": sp.name,
+                    "seen": seen,
+                    "assessed": assessed,
+                    "urban": idx >= 19,
+                    "base_level": sp.base_level,
+                    "max_level": max_lv,
+                    "intelligent": sp.intelligent,
+                    "attitude": sp.default_attitude.name(),
+                    "trait": sp.primary_trait.name(),
+                    "lore": sp.lore_note,
+                    "fort": if assessed { json!(sp.fort_mod) } else { json!("?") },
+                    "reflex": if assessed { json!(sp.ref_mod) } else { json!("?") },
+                    "will": if assessed { json!(sp.will_mod) } else { json!("?") },
+                    "levels": level_rows,
+                })
+            })
+            .collect();
+        let breakdowns = json!({
+            "attack": format!("Combat {:+} + Abil + Focus + Gear − Fatigue/Injuries = {:+}", self.combat_base(), self.attack()),
+            "defense": format!("10 + Combat {:+} + DEX {:+} + Shield {} + Dodge {} − Fatigue/Injuries = {}", self.combat_base(), a[1], self.hero.shield, self.feature_count(Feature::DodgeFocus), self.defence()),
+            "toughness": format!("CON {:+} + Armor {} + Tough {} + DefRoll {} = {:+}", a[2], self.armor * 2, self.feature_count(Feature::Tough), self.feature_count(Feature::DefensiveRoll), self.tough()),
+            "fatigue": format!("Fatigue {}/4 • Casting strain +{}", self.fatigue, casting_copy.strain),
+        });
+        json!({
+            "path": self.hero.path.id(),
+            "path_name": self.hero.path.name(),
+            "role": self.role().name(),
+            "core_ability": self.role().core_ability_name(),
+            "core_ability_desc": self.role().core_ability_desc(),
+            "background": self.hero.background.name(),
+            "background_id": self.hero.background.id(),
+            "background_traits": self.hero.background.trait_summary(),
+            "virtue": self.hero.virtue.name(),
+            "vice": self.hero.vice.name(),
+            "abilities": a,
+            "feat": FEATS[self.hero.feat],
+            "role_feats": role_feats,
+            "features": feats,
+            "next_unlock": next_unlock,
+            "skills": skills,
+            "all_skills": all_skills,
+            "powers": powers,
+            "strain": casting_copy.strain,
+            "expertise": self.hero.expertise_skill.filter(|_| self.hero.expertise_until > self.minutes).map(|s| s.name()),
+            "improved_next": self.hero.improved_next,
+            "base": self.combat_base(),
+            "fort": self.fort(),
+            "reflex": self.reflex(),
+            "will": self.will(),
+            "melee_damage": self.melee_damage(),
+            "crit_threat": self.crit_threat(),
+            "reputation": self.reputation(),
+            "wealth": self.wealth_score(),
+            "rate": self.rate(),
+            "interest_next": (self.bank as i64 * self.rate() + self.hero.pennies) / 10000,
+            "gear": gear,
+            "conviction": self.max_conviction(),
+            "express": self.express(),
+            "need": self.hunt_goal(),
+            "residents": residents,
+            "codex": codex,
+            "rolls": self.hero.rolls.iter().rev().take(12).cloned().collect::<Vec<_>>(),
+            "breakdowns": breakdowns,
+        })
     }
+
     pub fn express(&self) -> bool {
         self.depth == 1 || (self.depth > 0 && self.depth % 5 == 0 && self.tile() == 'L')
     }
+
     pub fn ascend(&mut self) -> String {
         let dest = if self.express() { 0 } else { self.depth - 1 };
         self.clock(10);
         self.arrive(dest);
         if dest == 0 {
-            return text("Morning air! North to the square, then north to the shrine.");
+            return text("Morning air! North through Market Square to the Shrine.");
         }
         self.pos = find(self.map(), 'L');
         self.prev = self.pos;
         self.discover();
         format!("One floor up. The chain stops at {}.", TITLES[dest])
     }
+
     pub fn hunt_goal(&self) -> u32 {
         if self.level == 1 || self.level >= 20 {
             0
@@ -369,6 +1012,7 @@ impl Game {
             1 + (self.level as u32 - 2) / 6
         }
     }
+
     pub fn patrol(&mut self, wait: bool) -> Option<String> {
         if self.depth == 0
             || (!matches!(self.tile(), '.' | 'J' | 'O' | 'C' | 'K')
@@ -384,16 +1028,50 @@ impl Game {
         }
         self.hero.danger = 0;
         self.hero.patrols += 1;
+
+        // Multi-dimensional dungeon: every 4th corridor trigger offers an unresolved social/exploration scene!
+        if !wait && self.hero.patrols % 4 == 2 {
+            let variant = (self.depth + self.hero.patrols as usize) % 4;
+            let scene = crate::social::dungeon_social_scene(self.depth, variant);
+            if !self.hero.resolved_scenes.contains(&scene.id) {
+                let title = scene.title.clone();
+                self.hero.active_scene = Some(scene);
+                self.menu = "Scene".into();
+                return Some(format!("A voice in the passage — {title}."));
+            }
+        }
+
         let level = (d - 1 + (self.roll() / 8) - i32::from(d > 3)).clamp(1, 19);
         let species = rules::roster(level, d);
         let roll = (self.roll() - 1) * 20 + self.roll() - 1;
         let kind = species[roll as usize % species.len()];
-        if self.hero.bonus_skill == 2 && self.roll() + self.skill(2) >= 12 + d / 2 {
+        let mut foe = Foe::spawn(kind, level, false);
+
+        // True20 Notice / Sense Motive surprise check!
+        let spot_roll = self.roll();
+        let spot_mod = self.skill_total(SkillId::Notice).max(self.skill_total(SkillId::SenseMotive));
+        let spot_dc = 12 + d / 2;
+        if spot_roll + spot_mod >= spot_dc {
+            foe.flat_footed = true;
             self.journey.omen = true;
+            self.push_roll(RollRecord::new(
+                "Notice Ambush",
+                spot_roll,
+                spot_mod,
+                spot_dc,
+                true,
+                "Surprise! Foe flat-footed",
+                format!("Notice/SenseMotive {spot_mod:+}"),
+            ));
         }
-        self.foe = Some(Foe::spawn(kind, level, false));
+        if !self.hero.seen_species.contains(&kind) {
+            self.hero.seen_species.push(kind);
+        }
+        self.foe = Some(foe);
+        self.foes.clear();
         Some(text("Boots on stone. Something has found thee!"))
     }
+
     pub fn treasure(&mut self) -> String {
         let d = self.depth;
         if self.hero.finds[d] {
@@ -437,7 +1115,7 @@ impl Game {
             format!("Equipped {}.", self.upgrade(n))
         } else {
             self.silver += 12 + d as i32;
-            self.conviction += 1;
+            self.conviction = (self.conviction + 1).min(self.max_conviction() + 2);
             format!("+{} silver. +1 Conviction.", 12 + d)
         };
         self.menu = "Treasure".into();
@@ -449,7 +1127,7 @@ impl Game {
 fn a_partial_build_can_only_be_previewed() {
     for invalid in [
         "6,0,0,0,0,0,0,0",
-        "0,0,0,0,0,0,5,0",
+        "0,0,0,0,0,0,6,0",
         "0,0,0,0,0,0,0,3",
         "5,1,1,1,0,0,0,0",
         "-1,0,0,0,0,0,0,0",

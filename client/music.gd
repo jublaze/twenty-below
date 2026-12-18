@@ -22,6 +22,69 @@ func configure(active:bool):
 		fx.volume_db=-5 if id!="step" else -14
 		fx.max_polyphony=4
 		voices[id]=fx
+	for sid in ["crit","cure","sneak","block","rewind","cold"]:
+		var sp:=AudioStreamPlayer.new()
+		add_child(sp)
+		sp.stream=synth_fx(sid)
+		sp.bus="Effects"
+		sp.volume_db=-7.5
+		sp.max_polyphony=4
+		voices[sid]=sp
+
+func synth_fx(kind:String)->AudioStreamWAV:
+	var sr:=22050
+	var dur:float={"crit":0.78,"cure":0.92,"sneak":0.36,"block":0.42,"rewind":0.85,"cold":0.58}.get(kind,0.5)
+	var samples:=int(sr*dur)
+	var data:=PackedByteArray()
+	data.resize(samples*2)
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=kind.hash()
+	for i in samples:
+		var t:=float(i)/sr
+		var u:=t/dur
+		var v:=0.0
+		match kind:
+			"crit":
+				# Resonant bronze bell chime + crisp steel bite
+				var env:=minf(t*240.0,1.0)*exp(-4.2*t)
+				var w:=TAU*587.33*t
+				v=(0.48*sin(w)+0.28*sin(1.5*w)+0.18*sin(2.756*w)+0.12*sin(4.08*w))*env
+				v+=rng.randf_range(-0.35,0.35)*exp(-38.0*t)
+			"cure":
+				# Warm ascending sacred triad shimmer (D4 -> F#4 -> A4 -> D5)
+				var env:=minf(t*18.0,1.0)*exp(-2.8*t)
+				var n1:=sin(TAU*293.66*t)
+				var n2:=sin(TAU*369.99*t)*clampf((t-0.07)*10.0,0.0,1.0)
+				var n3:=sin(TAU*440.0*t)*clampf((t-0.14)*10.0,0.0,1.0)
+				var n4:=sin(TAU*587.33*t)*clampf((t-0.22)*10.0,0.0,1.0)
+				v=(0.30*n1+0.25*n2+0.25*n3+0.28*n4)*env
+			"sneak":
+				# Quick razor-sharp steel whistle + backstab sting
+				var f:=lerpf(1950.0,620.0,u*u)
+				var env:=minf(t*180.0,1.0)*exp(-9.5*t)
+				v=(0.55*sin(TAU*f*t)+0.22*sin(TAU*f*2.1*t)+rng.randf_range(-0.38,0.38)*exp(-24.0*t))*env
+			"block":
+				# Heavy steel shield clang with metallic overtones
+				var env:=minf(t*320.0,1.0)*exp(-8.5*t)
+				v=(0.45*sin(TAU*318.0*t)+0.32*sin(TAU*492.0*t)+0.22*sin(TAU*845.0*t)+rng.randf_range(-0.4,0.4)*exp(-45.0*t))*env
+			"rewind":
+				# Ethereal reverse-bell time-fold shimmer
+				var rt:=dur-t
+				var env:=pow(u,1.8)*minf(1.0,(1.0-u)*22.0)
+				var f:=lerpf(330.0,660.0,u)
+				v=(0.45*sin(TAU*f*rt)+0.28*sin(TAU*f*1.5*rt)+0.18*sin(TAU*f*2.02*rt))*env
+			"cold":
+				# Crystalline frost crackle & chime
+				var env:=minf(t*90.0,1.0)*exp(-4.8*t)
+				var shimmer:=0.32*sin(TAU*1318.5*t)+0.24*sin(TAU*1760.0*t)+0.18*sin(TAU*2637.0*t)
+				var crackle:=rng.randf_range(-0.45,0.45)*(0.5+0.5*sin(TAU*42.0*t))*exp(-7.0*t)
+				v=(shimmer+crackle)*env
+		data.encode_s16(i*2,int(clampf(v,-0.98,0.98)*32000.0))
+	var wav:=AudioStreamWAV.new()
+	wav.mix_rate=sr
+	wav.format=AudioStreamWAV.FORMAT_16_BITS
+	wav.data=data
+	return wav
 
 func mix():
 	for bus in ["Score","Effects"]:

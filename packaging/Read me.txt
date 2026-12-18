@@ -1,33 +1,28 @@
-TWENTY BELOW    |    Windows x64    |    1.2 By My Beard and Battlements
+TWENTY BELOW    |    Windows x64    |    2.0 Bells & Cobblestones
 
 Extract the entire folder. Start Twenty Below.exe. No installation, Rust toolchain or network connection is needed for play.
 
-Pick an empty slot and a role. Click your name to change it. Press Enter to finish typing. Looks are cosmetic. Every human starts with clothes, 12 silver and a short sword for Fighters or an ash staff for Wizards. Select Assign abilities. Spend six points with the plus and minus buttons. No score can start above +5. Pick a spread for a quick start, then change any score. Choose thy human feat and trained skill. Review thy numbers and enter Hearthcross. Thy old hero stays safe until thou confirm the swap. Press I for saves, skills, feats and gear.
+CHARACTER CREATION
+Pick an empty slot, choose one of six True20 Role-Paths (Fighter, Defender, Wizard, Cleric, Thief, or Assassin), pick a Background (Human, Haffin, Dvegar, Alfar, Gnodar, or Orig'kar), and cycle through eight hero looks. Spend six ability points (or click the Path Spread button and adjust), pick a bonus feat, trained skill, and your Virtue / Vice Nature, then enter Hearthcross.
 
-From the inn, step east once to the shrine. Turn right and take two steps south to the well. Use the lift. On the first floor step east three times, turn right and walk twice. The warden is waiting.
+HEARTHCROSS — THE SOCIAL TOWN
+Hearthcross is now a full 13x11 winter town: visit Hugh at the Lantern Inn, Elin at the Shrine of the Thaw, Garrick at Kindling & Co., Maren at the Counting Vault, Hal in Market Square, Captain Bram at the Watchpost, Vex in Guild Alley, Bell-Ringer's Row, the Frozen Canal, and the Stronghouse. Use Diplomacy to improve Attitudes (unlocking discounts and favors) and Gather Info to learn what waits on the next floor. Watch the sky and fog warm as each of the twenty bells returns home! Beware curfew in the alleyways after dark.
 
-Ye Olde Field Guide
+YE OLDE FIELD GUIDE
+- Walk: W / S, Up / Down arrows, or 8 / 2 (number row or keypad with Num Lock)
+- Turn: A / D, Left / Right arrows, or 4 / 6
+- Use / Confirm: E, Enter, Space, or 5 (numbers pick menu items)
+- Map: Tab  |  Hero Sheet, Rolls, Codex, Town & Powers: I  |  Bandage: H
+- Discovery Book: J  |  Field Power / Talent: F  |  Wait: V  |  Inspect: L
+- Combat: 1 Strike, 2 Special/Power, 3 Maneuvers (Feint/Demoralize/Assess/Trip), 4 Guard/Tradeoffs, 5 Conviction (Improved Roll, Role Core, Instant Recovery), 6 Parley, 7 Retreat, 8 Rewind last turn
+- Lifts: 3 goes down one stop (or to deepest open stop in town); 9 goes up one stop
+- Camera motion: M  |  Pause / Back: Esc or 0  |  Right-click goes back
+- Controller: D-pad moves, A confirms, B goes back, X opens Map, Y opens Hero Sheet, Start pauses
 
-Walk with W and S, the up and down arrows, or 8 and 2. Turn with A and D, the left and right arrows, or 4 and 6. All numbers work on the top row and the keypad with Num Lock on. E, Enter, Space and 5 use thy square. In town 3 takes thee to the deepest open stop. Below, 3 goes down a single unlocked floor and 9 goes up one. At L on floors 5, 10, 15 and 20 the chain runs all the way home. Floor 1 always leads up to town.
+TRUE20 SURVIVAL & CONVICTION
+Watch the live Die-Roll Ticker at the bottom of the screen and open the Roll Ledger (I -> Rolls) to inspect every d20 roll, Toughness save, fatigue check, and critical confirmation. Supernatural powers build cumulative Fatigue strain that resets only after 60 uninterrupted quiet minutes (or Adept's The Talent). Spend Conviction before a key roll (Improved Roll: d20 floor 11) or immediately after a bad turn (Rewind) to cheat winter's grasp.
 
-Click the sides of the view to turn. Click high to walk, low to back up, or in the middle to use the place where thou standest. Hover to see the action. Click the portrait, map, journal or menu. Right-click goes back.
+SAVES
+Each action saves locally under %APPDATA%\Godot\app_userdata\Twenty Below\heroes. Loading a 1.0–1.2 hero keeps an automatic .before-2.0.json backup beside the slot before migrating to 2.0.
 
-Tab opens thy map. I shows thy hero and rolls. H uses a bandage. M switches camera motion. Esc or 0 goes back. Pick a menu option by its number, with the arrows and Enter, or by clicking. In battle, use 1 to strike, 2 for a special move, 3 or 7 to flee, 4 to guard and 5 to rally. When a special attack looms, guard or rally.
-
-Use the D-pad to walk, turn or choose an action. A confirms. B goes back. X opens the map and Y shows thy hero. Start opens the menu. Open Controls and settings for motion and sound. Change music and effects separately. Test thy mix with a handful of silver.
-
-Win the fight and find the bell. Retreat preserves warden injuries. Bank silver before taking risks. If you fall, rescue costs a day and half the money in your purse. Outside battle, the return cord costs a quarter of thy purse and climbs one stop. Bring bells to the shrine for levels. The first vow costs one bell. Later vows also need one to three hunt marks. Win them by defeating wandering or side foes. Extra marks carry over. Walk the passages or press V at S to draw a patrol. Watch thy food, water and warmth while waiting. Ring all twenty bells there to finish.
-
-Visit Winnie with silver. Midnight pays daily income plus interest on the balance. The vault keeps fractions. More Wealth and Charisma raise the rate. Wealthy grants +4 Wealth.
-
-Garrick sells weapons for damage, boots for Reflex, rings for Will, armor for Toughness, shields or wards for Defense, and cloaks for warmth. The two finest cloaks grant Charisma. Better gear costs more each time. Look for a treasure chest at V and a keepsake at O. The first compass marks the bell on thy map.
-
-Read brass notices and look for white lanterns. J opens thy book of discoveries. Tab in town lets thee return to places already visited. The high street has no toll. Yet.
-
-F uses thy talent. Fighters can Brace for a hit or a failed cold check. A Wizard's Lantern Light reveals rooms and lowers the next foe's defense for one attack. Talents risk fatigue. Use L to inspect and V to wait. Check the map for cold checks and the hearth. Winter clothing and a lit furnace can save thy toes.
-
-Thy first three vows of a kind unlock a stronger gift. Ask at the shrine. Settings include larger print, sound cues, instant turns and extra letter keys.
-
-Each action saves locally in the heroes folder under %APPDATA%\Godot\app_userdata\Twenty Below. Close one copy before opening another. The first time a 0.2 or 0.3 hero is loaded, the game keeps a before-1.0 copy. Opening a 1.0 save keeps a before-1.1 copy and assigns the role defaults. Version 1.2 reads 1.1 heroes directly. Older builds cannot read upgraded heroes. Back up the folder before switching builds.
-
-This Windows game is unsigned. Creature progression and damage use house rules. Outfits are cosmetic. The public edition uses simpler heroes and fountains. Both editions use painted townsfolk. The game folder includes Godot and a separate Rust simulation. See licenses for third-party notices.
+This Windows game is unsigned. The Public edition uses clean jointed miniatures and procedural stonework; the Personal edition adds local 3D models. See licenses/ for third-party notices.

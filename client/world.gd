@@ -94,13 +94,22 @@ func glow_at(p: Vector3, rgb: int, power: float, radius: float):
 	light.set_meta("power", power)
 	lights.append(light)
 
-func _process(_dt: float):
+func _process(dt: float):
 	var t := Time.get_ticks_msec() * 0.001
 	if is_instance_valid(beacon):beacon.position.y=1.7+sin(t*1.88)*0.058
 	for i in frost_lights.size():
 		frost_lights[i].position.y=0.45+0.28*absf(sin(t*1.9+i*0.7))
 	if is_instance_valid(square_guest):
 		square_guest.rotation.y=0.78+sin(t*0.5)*0.26
+	for m in motes:
+		if not is_instance_valid(m):continue
+		var ph:float=m.get_meta("phase")
+		var sp:float=m.get_meta("speed")
+		m.position.y += mote_dir * sp * dt
+		if m.position.y < 0.25: m.position.y = 3.85
+		elif m.position.y > 3.9: m.position.y = 0.3
+		m.position.x = float(m.get_meta("base_x")) + sin(t*0.9 + ph)*0.24
+		m.position.z = float(m.get_meta("base_z")) + cos(t*0.7 + ph)*0.24
 	for l in lights:
 		l.light_energy = float(l.get_meta("power")) * (1.0 + 0.035 * sin(6.0*t+l.position.x) + 0.025 * sin(13*t))
 
@@ -157,6 +166,38 @@ func arch(p: Vector3, yaw: float):
 
 var hearth: Node3D
 var warden: Node3D
+var motes: Array[Node3D] = []
+var mote_dir: float = -1.0
+
+func wall_dir_for(x:int,y:int,prefer:Array=[1,0,3,2])->int:
+	for i in prefer:
+		var d:Vector3=WALL_DIR[i]
+		var nx:=x+int(d.x)
+		var ny:=y+int(d.z)
+		if ny>=0 and ny<row_data.size() and nx>=0 and nx<row_data[ny].length() and row_data[ny][nx]=="#":
+			return i
+	return prefer[0]
+
+func spawn_atmosphere(depth:int,bells:int):
+	motes.clear()
+	if DisplayServer.get_name()=="headless":return
+	var zone:=int(ceil(depth/4.0))
+	var thaw:float=clampf(float(bells)/20.0,0.0,1.0)
+	var town_color:Color=Color("d6eeff").lerp(Color("ffe196"),thaw)
+	var tint:int=[town_color.to_rgba32()>>8, 0x9ce2ff, 0x67d2ff, 0xc39cff, 0xff8d3b, 0xd8f0ff][zone]
+	mote_dir = 1.0 if (zone in [3,4] or (depth==0 and bells>=14)) else -1.0
+	var count := 68 if depth==0 else 38
+	var span := 58.0 if depth==0 else 42.0
+	for i in count:
+		var p := Vector3(rng.randf_range(3.0,span), rng.randf_range(0.35,3.85), rng.randf_range(3.0,span))
+		var sz := Vector3(0.022,0.068,0.022) if zone==2 else Vector3.ONE*rng.randf_range(0.024,0.056)
+		var m := box(self,p,sz,tint,true)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.set_meta("phase",rng.randf()*TAU)
+		m.set_meta("speed",rng.randf_range(0.24,0.72) if depth==0 else rng.randf_range(0.22,0.68))
+		m.set_meta("base_x",p.x)
+		m.set_meta("base_z",p.z)
+		motes.append(m)
 
 func sign_at(stall:Node3D,word:String):
 	var plaque:=Vector3(0,2.24,.11)
@@ -202,7 +243,7 @@ func standard(p:Vector3,yaw:float,zone:int):
 		solid(badge+Vector3.UP*y,Vector3(0.12,0.12,0.03),GOLD,yaw,PI/4)
 
 func make(rows: Array, depth: int, kind:int, facts:Dictionary):
-	hero_index=clampi(int(facts.get("look",0)),0,4)
+	hero_index=clampi(int(facts.get("look",0)),0,7)
 	prepare_stone()
 	rng.seed = 412+depth
 	var zone := int(ceil(depth/4.0))
@@ -250,9 +291,11 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 				lamp(p+Vector3(-1.87,0,-1.82))
 			if depth==0:
 				if kind>=0:
-					resident(mark,p)
-					if mark==".":
+					resident(mark,p,x,y)
+					if mark=="M":
 						town_tree(p,facts)
+					elif mark in ["G","N","W","Y","V"]:
+						town_district(mark,p,x,y)
 				elif mark=="~" and x==2 and y==1:
 					lamp(p+Vector3(-1.11,0,-0.69))
 					lamp(p+Vector3(1.11,0,-0.69))
@@ -263,11 +306,15 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 				alcove(p,x,y,depth)
 			if mark=="U":
 				var pos := p+Vector3(-1.65,0,1.52)
-				cylinder(self,pos+Vector3.UP*0.5,0.35,0.21,1,0x604536)
-				cylinder(self,pos+Vector3.UP,0.23,0.56,0.32,GOLD)
 				hearth=anchor(pos)
-				for i in 6:
-					cylinder(hearth,Vector3(sin(i)*0.24,1.42,cos(i)*0.24),0.17,0,0.57+0.1*i,FIRE,true)
+				if prop_model("prop_hearth",self,pos,1.58,0.4):
+					for i in 5:
+						cylinder(hearth,Vector3(sin(i)*0.16,1.38,cos(i)*0.16),0.13,0,0.48+0.08*i,FIRE,true)
+				else:
+					cylinder(self,pos+Vector3.UP*0.5,0.35,0.21,1,0x604536)
+					cylinder(self,pos+Vector3.UP,0.23,0.56,0.32,GOLD)
+					for i in 6:
+						cylinder(hearth,Vector3(sin(i)*0.24,1.42,cos(i)*0.24),0.17,0,0.57+0.1*i,FIRE,true)
 				var fire := OmniLight3D.new()
 				fire.light_color=Color("ff974e")
 				fire.light_energy=5
@@ -292,6 +339,7 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 				glow_at(p+Vector3(1.8,2,0),0x96cfff,3.2,4.3)
 			if mark in ["S","L"]:
 				chain(p+Vector3(-1.32,0,0))
+				prop_model("prop_lift_cage",self,p+Vector3(-1.62,-0.68,0),3.1,PI/2)
 			if mark=="S":
 				for j in 5:
 					solid(p+Vector3(-0.62-j*0.37,0.11*j,0),Vector3(0.4,0.25,2.55),0x667584)
@@ -332,33 +380,39 @@ func make(rows: Array, depth: int, kind:int, facts:Dictionary):
 				box(relic,Vector3.UP*1.52,Vector3.ONE*0.188,hue,true).rotation=Vector3(0.81,0,0.66)
 				glow_at(relic.position+Vector3.UP*1.6,hue,1.1,3)
 			if mark=="V":
-				purse=anchor(p+Vector3(0,0,1.44))
-				box(purse,Vector3.UP*0.47,Vector3(1.21,0.76,0.77),0x713736)
-				cylinder(purse,Vector3.UP*0.84,0.39,0.39,1.2,0x904834).rotation.z=PI/2
-				for strap in [-0.51,0,0.51]:
-					cylinder(purse,Vector3(strap,0.84,0),0.403,0.403,0.071,GOLD).rotation.z=PI/2
-					box(purse,Vector3(strap,0.475,0),Vector3(0.072,0.8,0.796),GOLD)
-				for h in [0.14,0.78]:
-					box(purse,Vector3.UP*h,Vector3(1.24,0.062,0.81),GOLD)
-				box(purse,Vector3.UP*0.67,Vector3(0.19,0.21,0.851),GOLD)
-				box(purse,Vector3.UP*0.67,Vector3(0.068,0.079,0.86),ICE,true)
-				glow_at(purse.position+Vector3.UP*1.6,0xffbe64,1.57,3)
+				var vdir:=wall_dir_for(x,y,[2,1,3,0])
+				purse=anchor(p+WALL_DIR[vdir]*1.44)
+				purse.rotation.y=-vdir*PI/2
+				if not prop_model("prop_chest",purse,Vector3.ZERO,0.92,0.0):
+					box(purse,Vector3.UP*0.47,Vector3(1.21,0.76,0.77),0x713736)
+					cylinder(purse,Vector3.UP*0.84,0.39,0.39,1.2,0x904834).rotation.z=PI/2
+					for strap in [-0.51,0,0.51]:
+						cylinder(purse,Vector3(strap,0.84,0),0.403,0.403,0.071,GOLD).rotation.z=PI/2
+						box(purse,Vector3(strap,0.475,0),Vector3(0.072,0.8,0.796),GOLD)
+					for h in [0.14,0.78]:
+						box(purse,Vector3.UP*h,Vector3(1.24,0.062,0.81),GOLD)
+					box(purse,Vector3.UP*0.67,Vector3(0.19,0.21,0.851),GOLD)
+					box(purse,Vector3.UP*0.67,Vector3(0.068,0.079,0.86),ICE,true)
+				glow_at(purse.position+Vector3.UP*1.5,0xffbe64,1.57,3.2)
 			if mark=="B":
-				var offset := Vector3(1.32,0,0)
+				var bdir:=wall_dir_for(x,y,[1,0,2,3])
+				var offset:Vector3=WALL_DIR[bdir]*1.32
 				var obj := anchor(p+offset)
-				cylinder(self,p+offset+Vector3.UP*0.60,0.44,0.31,1.20,0x778493)
-				cylinder(obj,Vector3.UP*1.39,0.255,0.13,0.36,0x9eaeb9)
-				if mark=="B":
-					cylinder(obj,Vector3.UP*1.25,0.30,0.26,0.09,0xc8d9e4)
-					cylinder(obj,Vector3.UP*1.54,0.15,0.09,0.13,0xc8d9e4)
-					var handle := TorusMesh.new()
-					handle.outer_radius = 0.091
-					handle.inner_radius = 0.054
-					part(obj,handle,Vector3.UP*1.68,GOLD).rotation.z=PI/2
-				cylinder(obj,Vector3.UP*1.58,0.05,0.06,0.1,GOLD)
-				glow_at(p+offset+Vector3.UP*2.1,0xffdd8f,0.55,4)
+				if not prop_model("prop_bell_plinth",obj,Vector3.ZERO,1.72,-bdir*PI/2):
+					cylinder(self,p+offset+Vector3.UP*0.60,0.44,0.31,1.20,0x778493)
+					cylinder(obj,Vector3.UP*1.39,0.255,0.13,0.36,0x9eaeb9)
+					if mark=="B":
+						cylinder(obj,Vector3.UP*1.25,0.30,0.26,0.09,0xc8d9e4)
+						cylinder(obj,Vector3.UP*1.54,0.15,0.09,0.13,0xc8d9e4)
+						var handle := TorusMesh.new()
+						handle.outer_radius = 0.091
+						handle.inner_radius = 0.054
+						part(obj,handle,Vector3.UP*1.68,GOLD).rotation.z=PI/2
+					cylinder(obj,Vector3.UP*1.58,0.05,0.06,0.1,GOLD)
+				glow_at(p+offset+Vector3.UP*2.1,0xffdd8f,0.75,4.2)
 				bell=obj
 	batch()
+	spawn_atmosphere(depth,int(facts.get("bells",0)))
 
 static var folk:ImageTexture
 
@@ -404,6 +458,27 @@ func actor_for(key:String,path:String)->Node3D:
 			models[key]=packed
 	return actor
 
+func prop_model(key:String,parent:Node3D,pos:Vector3,target_h:float,yaw:float=0.0)->Node3D:
+	if OS.get_cmdline_user_args().has("--standins"):return null
+	var path:=ProjectSettings.globalize_path("res://../.private/"+key+".glb")
+	if not FileAccess.file_exists(path):return null
+	var actor:=actor_for(key,path)
+	if not actor:return null
+	var holder:=Node3D.new()
+	parent.add_child(holder)
+	holder.position=pos
+	holder.rotation.y=yaw
+	holder.add_child(actor)
+	var bounds:=AABB()
+	for node in actor.find_children("*","MeshInstance3D",true,false):
+		var bb:AABB=actor.global_transform.affine_inverse()*node.global_transform*node.get_aabb()
+		bounds=bounds.merge(bb) if bounds.has_volume() else bb
+	if bounds.has_volume() and bounds.size.y>0.01:
+		var factor:=target_h/bounds.size.y
+		actor.scale=Vector3.ONE*factor
+		actor.position=Vector3(-bounds.get_center().x*factor,-bounds.position.y*factor,-bounds.get_center().z*factor)
+	return holder
+
 func model(key: String, p: Vector3) -> Node3D:
 	var root := anchor(p)
 	var path := ProjectSettings.globalize_path("res://../.private/"+key+".glb")
@@ -441,17 +516,17 @@ var feature := Vector3.ZERO
 var frost_lights: Array[Node3D]=[]
 var watcher:Node3D
 var square_guest:Node3D
-const HOSTS = ["I","H","P","A","S","."]
+const HOSTS = ["I","H","P","A","S","M"]
 const WALL_DIR = [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]
 
-func resident(mark:String,p:Vector3):
+func resident(mark:String,p:Vector3,gx:int=0,gy:int=0):
 	var slot:=HOSTS.find(mark)
 	if slot<0:return
-	var dir:int=[0,1,3,1,2,0][slot]
+	var dir:int=wall_dir_for(gx,gy,[0,3,1,2] if slot==0 else ([0,1,3,2] if slot==1 else ([3,0,2,1] if slot==2 else ([1,0,2,3] if slot==3 else [2,1,3,0]))))
 	var out:Vector3=WALL_DIR[dir]
 	var side:=out.cross(Vector3.UP)
 	var spot:=p+out*1.69
-	if mark==".":
+	if mark=="M":
 		spot=p+Vector3(-1.37,0,-1.39)
 	if mark=="S":
 		spot+=side*1.17
@@ -469,7 +544,7 @@ func resident(mark:String,p:Vector3):
 				break
 	elif not person.has_meta("citizen"):
 		oval_hat(person,slot)
-	if mark==".":square_guest=person
+	if mark=="M":square_guest=person
 	cylinder(self,spot+Vector3.UP*0.012,0.46,0.42,0.02,0x2b1c21)
 	var front:=spot-out*0.54
 	if slot<4:
@@ -503,21 +578,78 @@ func resident(mark:String,p:Vector3):
 		glow_at(front+Vector3.UP*1.97+side*.72,0xffd095,0.62,2.4)
 		glow_at(spot+Vector3.UP*1.9+out*.38-side*.62,0xa3d8ff,1.16,1.9)
 
+func town_district(mark:String,p:Vector3,x:int,y:int):
+	var dir:=wall_dir_for(x,y,[0,1,2,3])
+	var out:Vector3=WALL_DIR[dir]
+	var spot:=p+out*1.45
+	if mark=="G":
+		# Town Watchpost: sculpted curfew lantern & alarm bell post + Captain Bram
+		var stall:=anchor(p+out*1.15)
+		stall.rotation.y=-dir*PI/2
+		box(stall,Vector3.UP*0.42,Vector3(2.1,0.82,0.45),0x293b52)
+		trim(stall,Stonework.new().awning(Color("274469")),Vector3.ZERO,0)
+		sign_at(stall,"WATCH")
+		if not prop_model("prop_watch_post",self,p-out*1.15+Vector3(1.28,0,0),2.75,-dir*PI/2):
+			lamp(p-out*1.2+Vector3(1.2,0,0))
+		else:
+			glow_at(p-out*1.15+Vector3(1.28,2.15,0),0xffc872,3.4,5.4)
+		var bram:=model("npc_bram",p+out*1.75)
+		bram.look_at(p,Vector3.UP,true)
+		play_pose(bram,"Idle")
+		people["G"]=bram
+	elif mark=="N":
+		# Bell-Ringer's Row: hanging bronze handbells & frost lanterns
+		for i in 5:
+			var q:=p+Vector3((i-2)*0.75,3.05,0)
+			cylinder(self,q,0.015,0.015,0.65,0x6e4b32)
+			cylinder(self,q+Vector3.DOWN*0.42,0.14,0.08,0.22,GOLD)
+		glow_at(p+Vector3.UP*2.2,0xa8e0ff,1.8,4.2)
+	elif mark=="W":
+		# Frozen Canal: dark reflective ice water channel & stone balustrade
+		var water:=box(self,p+Vector3(0,0.015,0),Vector3(4.6,0.03,2.2),0x164c62,true)
+		water.material_override=paint(0x164c62).duplicate()
+		water.material_override.metallic=0.55
+		water.material_override.roughness=0.14
+		for s in [-1.0,1.0]:
+			solid(p+Vector3(0,0.45,s*1.28),Vector3(4.7,0.16,0.2),0x5a6874)
+		glow_at(p+Vector3.UP*1.2,ICE,2.2,4.6)
+	elif mark=="Y":
+		# Guild Alley: rain barrels, dim amber lantern & Vex
+		for j in 3:
+			var bp:=p+Vector3(-1.4+j*0.52,0.42,1.35-(j%2)*0.45)
+			cylinder(self,bp,0.25,0.23,0.84,0x523426)
+			cylinder(self,bp+Vector3.UP*0.18,0.26,0.26,0.05,0x332b2d)
+		var vex:=model("npc_vex",p+out*1.32)
+		vex.look_at(p,Vector3.UP,true)
+		play_pose(vex,"Idle")
+		people["Y"]=vex
+		glow_at(p+Vector3(-1.2,1.8,1.2),0xff9e44,1.6,3.8)
+	elif mark=="V":
+		# Collector's Stronghouse: sculpted stone-arch iron vault door & brass lockwheel
+		var door:=anchor(p+out*2.18)
+		door.rotation.y=-dir*PI/2
+		if not prop_model("prop_vault_door",door,Vector3.ZERO,2.95,0.0):
+			box(door,Vector3.UP*1.35,Vector3(1.85,2.7,0.24),0x302935)
+			for row in 3:
+				box(door,Vector3(0,0.55+row*0.8,0.14),Vector3(1.78,0.1,0.06),GOLD)
+		glow_at(p+Vector3.UP*2.1,0xffb85c,2.1,4.4)
+
 func oval_hat(person:Node3D,slot:int):
 	cylinder(person,Vector3.UP*1.31,0.38,0.36,0.08,0x503441)
 	cylinder(person,Vector3.UP*1.46,0.28,0.15,0.24,[0xa14336,0x295b71,0x326b59,0x8a6239,0x393e5b,0x714058][slot])
 
 func well(p:Vector3):
-	for j in 4:
-		for i in 14:
-			var a:float=(i+0.5*(j%2))*TAU/14
-			solid(p+Vector3(sin(a)*0.65,j*0.184+0.092,cos(a)*0.65),Vector3(0.286,0.175,0.195),0x777270 if j<3 else 0xae9360,a)
-	cylinder(self,p+Vector3.UP*0.56,0.56,0.56,0.06,0x23637a,true)
-	for x in [-0.64,0.64]:
-		cylinder(self,p+Vector3(x,1.44,0),0.06,0.063,1.56,0x6c4c31)
-	cylinder(self,p+Vector3.UP*2.2,0.085,0.085,1.64,0x865527).rotation.z=PI/2
-	cylinder(self,p+Vector3.UP*1.45,0.019,0.019,1.5,GOLD)
-	glow_at(p+Vector3.UP*0.92,ICE,2,2.5)
+	if not prop_model("prop_wellhead",self,p,2.35,0.25):
+		for j in 4:
+			for i in 14:
+				var a:float=(i+0.5*(j%2))*TAU/14
+				solid(p+Vector3(sin(a)*0.65,j*0.184+0.092,cos(a)*0.65),Vector3(0.286,0.175,0.195),0x777270 if j<3 else 0xae9360,a)
+		cylinder(self,p+Vector3.UP*0.56,0.56,0.56,0.06,0x23637a,true)
+		for x in [-0.64,0.64]:
+			cylinder(self,p+Vector3(x,1.44,0),0.06,0.063,1.56,0x6c4c31)
+		cylinder(self,p+Vector3.UP*2.2,0.085,0.085,1.64,0x865527).rotation.z=PI/2
+		cylinder(self,p+Vector3.UP*1.45,0.019,0.019,1.5,GOLD)
+	glow_at(p+Vector3.UP*0.92,ICE,2.2,3.0)
 
 func alcove(p:Vector3,x:int,y:int,depth:int):
 	for i in [1,0,3,2]:
@@ -561,9 +693,30 @@ func alcove(p:Vector3,x:int,y:int,depth:int):
 	glow_at(feature-out*0.9+Vector3.UP*0.61,0x389aca,0.9,2.7)
 
 var hero_index:=0
-const HEIGHTS=[1.42,1.32,1.79,1.5,1.76,1.94,1.83,1.52,1.74,1.97,1.91,2.04,1.76,1.90,1.57,.76,1.15,1.75,1.0]
+const HEIGHTS=[1.42,1.32,1.79,1.5,1.76,1.94,1.83,1.52,1.74,1.97,1.91,2.04,1.76,1.90,1.57,.76,1.15,1.75,1.0,1.55,1.72,1.78,1.68]
+
+func add_kobold_crown(root:Node3D,height:float):
+	var crown:=anchor(Vector3.UP*(height+0.02))
+	crown.reparent(root,false)
+	var band:=TorusMesh.new()
+	band.outer_radius=0.19
+	band.inner_radius=0.15
+	part(crown,band,Vector3.ZERO,GOLD,true).rotation.x=PI/2
+	for j in 5:
+		var a:=j*TAU/5.0
+		cylinder(crown,Vector3(cos(a)*0.16,0.11,sin(a)*0.16),0.045,0.005,0.22,GOLD,true)
+	glow_at(Vector3.UP*(height+0.3),0xffd978,1.2,2.4)
+
 func creature(kind:int,level:int)->Node3D:
-	var key:String=["fighter","wizard","alyssa","orinda","regis"][hero_index] if kind==7 else "beast"+str(kind)
+	var key:String
+	if kind==0 and level==20:
+		key="kobold_king"
+	elif kind==7:
+		key=["fighter","wizard","alyssa","orinda","regis","alley_rogue"][clampi(hero_index,0,5)]
+	elif kind>=19:
+		key=["urban_cutpurse","urban_footpad","urban_watchman","urban_cultist"][(kind-19)%4]
+	else:
+		key="beast"+str(kind)
 	if not OS.get_cmdline_user_args().has("--standins") and FileAccess.file_exists(ProjectSettings.globalize_path("res://../.private/"+key+".glb")):
 		var figure:=model(key,Vector3.ZERO)
 		if figure.has_meta("player"):
@@ -582,24 +735,37 @@ func creature(kind:int,level:int)->Node3D:
 			else:
 				figure.set_meta("beast",true)
 				var visual:Node3D=figure.get_child(0)
-				var piece:MeshInstance3D=visual.find_children("*","MeshInstance3D",true,false)[0]
-				var bounds:=piece.mesh.get_aabb()
-				figure.set_meta("height",HEIGHTS[kind])
-				var ratio:float=HEIGHTS[kind]/maxf(.01,bounds.size.y)
-				if kind in [14,15,16,18]:ratio=minf(ratio,2.03/bounds.size.z)
-				visual.scale*=ratio
-				visual.position.y-=bounds.position.y*ratio
+				var pieces:=visual.find_children("*","MeshInstance3D",true,false)
+				if not pieces.is_empty():
+					var piece:MeshInstance3D=pieces[0]
+					var bounds:=piece.mesh.get_aabb()
+					var target_h:float=HEIGHTS[mini(kind,HEIGHTS.size()-1)]
+					figure.set_meta("height",target_h)
+					var ratio:float=target_h/maxf(.01,bounds.size.y)
+					if kind in [14,15,16,18]:ratio=minf(ratio,2.03/bounds.size.z)
+					visual.scale*=ratio
+					visual.position.y-=bounds.position.y*ratio
+				if kind==0 and level==20 and key!="kobold_king":
+					add_kobold_crown(figure,HEIGHTS[0])
 			for clip in player.get_animation_list():
-				if "Idle" in clip:
+				if "Idle" in clip or clip.begins_with("01_"):
 					player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 					player.play(clip)
 					player.advance(0.0)
 					break
 			return figure
 		figure.queue_free()
+	if kind>=19:
+		var urban:=Cast.new()
+		add_child(urban)
+		urban.citizen(["local4","local0","local2","local5"][(kind-19)%4])
+		urban.set_meta("height",HEIGHTS[mini(kind,HEIGHTS.size()-1)])
+		return urban
 	var body:=Cast.new()
 	add_child(body)
 	body.make(kind,level)
+	if kind==0 and level==20:
+		add_kobold_crown(body,1.5)
 	return body
 static var grain:ImageTexture
 static var relief:ImageTexture
@@ -649,12 +815,14 @@ func mirror(p:Vector3):
 		part(disc,ring,Vector3.ZERO,GOLD if j==0 else ICE,j==1).rotation.x=PI/2
 	cylinder(disc,Vector3.ZERO,0.52,0.52,0.04,0x24334b).rotation.x=PI/2
 
-func pipe_organ(p:Vector3):
+func pipe_organ(p:Vector3,h:float=2.2):
+	if prop_model("prop_organ_pipes",self,p,h,0.0):
+		return
 	for j in 9:
-		var h:=0.73+0.18*absi(j-4)
+		var ph:=0.73+0.18*absi(j-4)
 		var base:=p+Vector3((j-4)*0.155,0,0)
-		cylinder(self,base+Vector3.UP*h*0.5,0.065,0.067,h,0xa37b54)
-		cylinder(self,base+Vector3.UP*h,0.083,0.097,0.08,GOLD)
+		cylinder(self,base+Vector3.UP*ph*0.5,0.065,0.067,ph,0xa37b54)
+		cylinder(self,base+Vector3.UP*ph,0.083,0.097,0.08,GOLD)
 
 func district(p:Vector3,zone:int,mark:String):
 	var high:=p+Vector3(0,3.89,0)
@@ -681,9 +849,12 @@ func district(p:Vector3,zone:int,mark:String):
 			cylinder(self,q,0.16,0.16,5.0,0x854b33).rotation.x=PI/2
 			for i in 5:
 				cylinder(self,q+Vector3(0,0,i-2),0.212,0.212,0.14,GOLD).rotation.x=PI/2
+		if mark in ["J","U"]:
+			prop_model("prop_blue_anvil",self,p+Vector3(1.55,0,-1.45),1.05,-0.4)
+			glow_at(p+Vector3(1.55,1.25,-1.45),0x6ecbff,1.4,3.6)
 	elif zone==5:
 		for s in [-1,1]:
-			pipe_organ(p+Vector3(1.17*s,2.48,-1.52))
+			pipe_organ(p+Vector3(1.17*s,2.48,-1.52),1.62)
 	if mark in ["B","K","S"]:
 		for s in [-1,1]:
 			solid(p+Vector3(s*0.89,0.009,0),Vector3(0.033,0.012,4.99),GOLD)
@@ -695,7 +866,7 @@ func play_pose(actor:Node3D,prefix:String):
 	if not actor.has_meta("player"):return
 	var player:AnimationPlayer=actor.get_meta("player")
 	for clip in player.get_animation_list():
-		if clip.begins_with(prefix):
+		if clip.begins_with(prefix) or (prefix in ["09_","18_","01_","Idle"] and ("Idle" in clip or clip.begins_with("01_"))):
 			player.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 			player.play(clip)
 			player.advance(0.15)

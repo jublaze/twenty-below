@@ -1,59 +1,58 @@
-# Rules for a single delver
+# True20 Rules & Mechanics (Twenty Below 2.0)
 
-The game uses original encounters and a compact d20 simulation. It adapts selected rules from Green Ronin's [True20 Bestiary](https://greenroninstore.com/products/true20-bestiary-pdf), chapters 1–3, and True20 Adventure Roleplaying, Revised Edition, chapters 1–3, 5, 6 and 8. No books, chapter text, commercial maps or external models are required to build the public game.
+Twenty Below 2.0 implements a transparent, solo-tuned simulation faithful to **True20 Adventure Roleplaying (Revised Edition)** and the **True20 Bestiary**, anchored to predetermined 20-level **Role-Paths** so builds are fast to start, tactically distinct, and impossible to brick.
 
-## Building a human hero
+## 1. Building a Hero: Paths, Backgrounds & Nature
 
-The two paths adapt the Warrior and Adept. Every hero has six points, starting modifiers from 0 to +5 and a human bonus feat and skill. Dodge Focus adds one Defense. Wealthy adds four Wealth. Great Fortitude, Lightning Reflexes or Iron Will adds two to the named save. Known skills have level + 3 ranks. Four are assigned by path, one is the human choice and Intelligence fills the remaining entries. Survival improves cold checks, Search helps against glass stairs and Sense Motive can expose an ambusher. The remaining skills are on the sheet for role identity and future checks. They do not imply an action system for every skill.
+Choose one of **6 Role-Paths** across the three True20 Roles:
 
-The role tables supply combat, base saves and reputation. Conviction recovers to three plus one per two levels after first. Blessings may carry it higher. At levels 6, 12 and 18 a Fighter gains Strength, Constitution then Dexterity. A Wizard gains Intelligence, Wisdom then Constitution. Fixed paths, nonnegative starting scores, the four path features, solo attack and defense adjustments, and shrine vows instead of open feat purchases are game adaptations.
+| Path | Role | Combat | Strong Saves | Key Ability | Core Ability | Signature Progression |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Fighter** | Warrior | Full (`level`) | Fort | STR / DEX | **Determination** | Power Attack, All-Out, Cleave, Great Cleave, Improved Critical, Weapon Mastery |
+| **Defender** | Warrior | Full (`level`) | Fort | CON / STR | **Determination** | Heavy Armor, Defensive Attack, Counterattack, Indomitable, Draining Defense |
+| **Wizard** | Adept | Half (`floor(l/2)`) | Will | INT | **The Talent** | Fire Shaping, Elemental Blast, Light Shaping, Mind Touch, Cure, Ward, Enhance Ability |
+| **Cleric** | Adept | Half (`floor(l/2)`) | Will | WIS | **The Talent** | Cure, Ward, Truth-Reading, Sense Minds, Light Shaping, Calm, Enhance Ability |
+| **Thief** | Expert | 3/4 (`floor(3l/4)`) | Ref + Will | DEX / CHA | **Expertise** | Stealth, Disable Device, Sneak Attack, Evasion, Canny Dodge, Diplomacy, Bluff |
+| **Assassin** | Expert | 3/4 (`floor(3l/4)`) | Ref + Fort | DEX / INT | **Expertise** | Assessment, Feint, Demoralize, Sneak Attack, Death Strike, Poison/Crit precision |
 
-## Silver and risk
+- **Ability Points:** Distribute 6 ability points across STR, DEX, CON, INT, WIS, CHA (each starting 0 to +5, or use the path preset).
+- **6 Backgrounds:** Human (bonus feat + bonus skill + extra Conviction cap), Haffin (Small: +1 atk/Def, +4 Stealth, lucky saves), Dvegar (+1 CON, Darkvision, cold/poison grit), Alfar (+1 DEX, Keen Senses, Will poise), Gnodar (Small: +1 INT, craft/arcane knack), Orig'kar (+1 STR, Intimidate, hardy build).
+- **Nature (Virtue & Vice):** Choose 1 of 7 Virtues and 1 of 7 Vices. Upholding your Virtue or leaning into your Vice in Hearthcross and dungeon scenes awards Conviction (capped per day).
+- **Skills:** Trained skills equal `level + 3 + ability + gear/background`. All 20 skills are wired to live checks (Diplomacy, Bluff, Intimidate, Gather Information, Sense Motive, Stealth, Search, Notice, Disable Device, Survival, Medicine, Climb, Swim, Acrobatics, Concentration, Knowledge, Sleight of Hand, Craft, Escape Artist, Ride/Handle).
 
-Wealth starts at 5 + Charisma, with the Wealthy bonus if chosen. Every fourth bell adds one Wealth and raises the daily stipend by one silver from its initial one. At each midnight the bank adds the stipend and pays interest calculated on the previous balance. Daily basis points equal 20 + 6 × Wealth + 9 × Charisma. At Wealth 5 and Charisma 0, that is 0.50 percent. Unpaid fractions carry between days. The two finest cloak tiers give +1 and +2 Charisma respectively.
+## 2. Combat, Damage Tracks & Maneuvers
 
-Weapons, boots, rings, armor, shields and cloaks have four upgrades apiece. Each price uses the slot base cost times 1, 3, 7 or 15 plus two silver per four recovered bells. These silver, interest and equipment rules are specific to Twenty Below.
+- **Encounters:** 1 to 3 foes at once (roaming patrols, wardens, or Hearthcross alley muggers).
+- **Two-Track True20 Damage:**
+  - **Lethal Track:** Bruised (-1 cumulative Toughness penalty) → Hurt → Wounded (Disabled) → Dying → Dead.
+  - **Nonlethal Track:** Bruised (NL) → Dazed → Staggered → Unconscious.
+  - **Stunned** state (from heavy blows or special traits) strips defense bonuses and forces recovery.
+- **Critical Hits:** Rolling within weapon threat range (20, or 19–20 with Improved Critical) triggers a **Confirmation Roll** against target Defense; confirmed crits add **+5** to Toughness save DC.
+- **Tradeoffs & Maneuvers:**
+  - *Power Attack* (-atk / +dmg up to +5), *Accurate Attack* (+atk / -dmg), *All-Out Attack* (+atk / -Def), *Defensive Attack* (-atk / +Def), *Guard* (+4 Def & +2 Toughness).
+  - *Feint* (Bluff vs Sense Motive → target flat-footed), *Demoralize* (Intimidate vs Will → target shaken), *Assessment* (Sense Motive vs Bluff → reveal target stats & +2 tactical bonus), *Trip* (opposing check → prone).
+- **In-Combat Parley:** Intelligent foes (humanoids, urban muggers, intelligent wardens) can be parleyed mid-fight via Diplomacy, Intimidate, Bluff, or Bribe.
 
-Patrol pressure rises in passages, at junctions and on cleared hunting and warden squares. Waiting at a stair also draws foes. An encounter can trigger after four pressure points and is certain by thirteen. Entering a fresh floor or starting a fight clears pressure. The shrine spends no hunt marks at level 1, then one at levels 2–7, two at 8–13 and three at 14–19. Each non-warden win earns one. The twenty keepsakes provide a one-time boon and either a gear upgrade or coin and Conviction.
+## 3. Supernatural Powers & Exact Revised Fatigue
 
-## Creature advancement
+- **Unified Power Engine (`powers.rs`):** 13 True20 powers (Fire Shaping, Elemental Blast, Light Shaping, Cure, Ward, Mind Touch, Truth-Reading, Sense Minds, Calm, Enhance Ability, Heart Reading, Move Object, Elemental Weapon) usable in combat and in the field (`Powers` menu or `F`).
+- **Exact Cumulative Strain:** Every fatiguing power checks Fortitude (or Concentration/Will where applicable) against `max(power_dc, 10 + ceil(level / 2)) + strain`. Each fatiguing use increments `strain` by 1.
+- **60-Minute Reset Rule:** Cumulative `strain` resets to `0` **only** after **60 uninterrupted minutes** without casting a fatiguing power (or immediately via Adept's *The Talent*).
 
-Chapter 1, Modifying Creatures, allows intelligent adversaries to gain heroic role levels. The trained variants here add Warrior combat progression to the base of a chosen creature. The starting level never drops below that profile. The final foe is a trained version of a small species. The code keeps the same size and Dexterity modifiers and adds nineteen Warrior levels. Its crown and armor identify the veteran.
+## 4. Dual Conviction System
 
-| Game family | Starting level | Base combat | Basis for the variant |
-| --- | ---: | ---: | --- |
-| Kobold | 1 | 1 | Small Warrior, spear, Dodge |
-| Goblin | 1 | 1 | Local goblinoid Warrior |
-| Orc | 1 | 1 | Grey orc Warrior |
-| Dwarf | 1 | 1 | Dwarf Warrior |
-| Harpy | 7 | 7 | Monstrous humanoid, Revised chapter 8 |
-| Cave troll | 6 | 4 | Giant humanoid, fire impedes recovery |
-| Bugbear | 3 | 2 | Goblinoid humanoid |
-| Double | 1 | 1 | Original mirror-born Warrior |
-| Ghoul | 2 | 1 | Intelligent undead with added Warrior levels |
-| Minotaur | 6 | 6 | Large monstrous humanoid |
-| Ogre | 5 | 3 | Giant humanoid inspired by the ogre mage |
-| Frost giant | 14 | 10 | Large cold giant |
-| Vampire | 1 | 1 | Vampire template over a Warrior, keeping the host combat bonus |
-| Cinder fiend | 8 | 8 | Local outsider based on the chain fiend |
-| Ice dragon | 15 | 15 | Young adult dragon trained as a guardian |
-| Crypt rat | 1 | 0 | Small dire rat variant, animal progression |
-| Rime wolf | 2 | 1 | Wolf variant, animal progression |
-| Bell skeleton | 1 | 0 | Skeleton variant, undead progression |
-| Glass spider | 1 | 0 | Small spider variant, vermin progression |
+Conviction refreshes to `3 + floor((level - 1) / 2)` (plus Background/Shrine bonuses) on full rest and can be earned through Nature play, keepsakes, and shrine vows:
+1. **Improved Roll (Core True20):** Flag your next d20 roll so any result 1–10 becomes **11–20** (`d20 + 10` on 1–10).
+2. **Post-Result Rewind (Trungeon):** Rewind the immediately preceding unfavorable turn (preserving silver/item costs and keeping the advanced RNG stream so you cannot farm the same seed).
+3. **Role Core Abilities:** *Determination* (shrug off Stunned/Wounded/Fatigued), *The Talent* (clear casting strain & empower next power), *Expertise* (auto-surge a skill/maneuver check).
+4. **Extra Effort & Instant Recovery:** Push through fatigue or immediately clear one step of fatigue/hurt.
 
-The last four use three-quarter combat for animal and vermin types and half for the skeleton. These are original variants. Size, special moves, defenses and damage are tuned for a solo crawler.
+## 5. Two-Dungeon Model: Hearthcross & The Twenty Floors
 
-The table describes advancement, not a promise of identical tabletop encounters. The engine uses a single defense, compressed weapon and Toughness progression, simplified gear, a scheduled special attack and a lethal injury track. It abstracts monster skills, feats, resistances and spell lists. Power costs, rescue, fatigue caps, instant recovery at the inn and shrine vows are solo game rules. The innate ability and extra Warrior layers are separate in the calculation in `engine/src/rules.rs`. Existing saved opponents keep their rolled state.
+- **Hearthcross (13×11 Social Dungeon):** Features the Lantern Inn (Hugh), Shrine of the Thaw (Elin), Kindling & Co. (Garrick), Counting Vault (Maren), Wellhead Lift (Pip/rope), Market Square (Hal & the 20-bell chandelier), Town Watchpost (Captain Bram), Bell-Ringer's Row, Frozen Canal, Guild Alley (Vex), and the Collector's Stronghouse. Each of the 8 residents tracks a persistent True20 Attitude (*Hostile → Unfriendly → Indifferent → Friendly → Helpful*), unlocking Diplomacy shop discounts (up to 15%), next-floor Gather Information intel, curfew relief, and Stronghouse access. Walking unlit districts after curfew risks urban encounters (Alley Cutpurse, Canal Footpad, Curfew Watchman, Bell Cultist).
+- **Dungeon Vignettes:** Below the well, multi-dimensional non-combat encounters (scared child, sly treasure hunter, wounded delver, sunken vault niche) reward Empathy, Diplomacy, Medicine, Disable Device, and Search alongside combat.
+- **23 Bestiary Species:** 19 dungeon families plus 4 urban foes, culminating in the legal Lv 20 Warrior-advanced **The Last Kobold** wearing its golden bell-crown.
 
-## Cold and travel
+## 6. Saves & Migration
 
-The temperature thresholds are strict. Below 40°F, 0°F and −20°F, the unprotected intervals are 60, 10 and 1 minutes. A winter coat changes those intervals to safe, 60 and 10. Extreme exposure also checks damage each minute. A coat converts it to a simplified bruise track. Three bruises cost a fatigue level. Difficulty begins at 15 and increases per check. A DC 15 Survival roll can add 2 while moving or 4 while waiting. Fortitude includes role, Ward and gear. Returning home, lighting the floor or drinking at a spring resets exposure.
-
-A walking step normally spends ten minutes. A fighting action or a short crossing on black ice spends one. A separate heat reserve represents longer expeditions. Turning, reading and opening menus are free. The calendar has no hidden dice effect. Food and water count expedition actions. The bank pays at midnight. Rest grants supplies and recovery even when silver runs out.
-
-## Progression and saves
-
-Fighter and Wizard are the two launch paths. Each has its own combat action and exploration talent. Talents share a rolling fatigue cost with the special attack. A furnace offers a nonmagical alternative. The third vow in a discipline grants a persistent benefit. Each saved journey has a path identifier, vows, route knowledge, story decisions, exposure clock, random stream and pending choices. Legacy files retain their training totals and existing positions. Version 2 saves get role defaults, credit for a pending level and a before-1.1 backup when first loaded. Version 3 saves include the human choices, gear, interest remainder, roaming encounters and keepsakes. New choices record their order.
-
-The engine accepts a revision before gameplay actions. An immediate duplicate returns the prior result and an older revision cannot spend again. Slot creation and replacement stay outside this protocol. The desktop client is local and trusted, with map geometry supplied for rendering and visible discoveries tracked separately.
+Saves use schema **version 4** in `%APPDATA%\Godot\app_userdata\Twenty Below\heroes`. Loading any legacy v1, v2, or v3 hero automatically creates a `.before-2.0.json` archive beside the slot and migrates the hero cleanly into 2.0 Hearthcross.

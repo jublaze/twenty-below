@@ -306,9 +306,9 @@ func _process(dt:float):
 	weapon_arm.position.z=reach*0.28
 	chest.rotation.x=reach*0.18
 func citizen(key:String):
-	var palette:=["fighter","wizard","alyssa","orinda","regis","local0","local1","local2","local3","local4","local5","pip"]
+	var palette:=["fighter","wizard","alyssa","orinda","regis","alley_rogue","local0","local1","local2","local3","local4","local5","pip"]
 	var k:=maxi(palette.find(key),0)
-	var coat:int=CLOTH[k]
+	var coat:int=CLOTH[k%CLOTH.size()]
 	var skin:int=[0xcf905f,0xdba378,0x925832,0x9e603b,0xf2bb91][k%5]
 	var hair:int=[DARK,0x75513b,0x9a4525,0xd6a354,0xb8a699][k%5]
 	for s in [-1.0,1.0]:

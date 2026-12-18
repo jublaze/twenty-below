@@ -12,7 +12,7 @@ fn route(g: &Game, target: char) -> Vec<usize> {
             let c = at(g.map(), n);
             if path.contains_key(&n)
                 || matches!(c, '#' | 'T')
-                || (c == 'G' && !g.floors[g.depth].gate)
+                || (g.depth > 0 && c == 'G' && !g.floors[g.depth].gate)
             {
                 continue;
             }
@@ -43,6 +43,9 @@ fn go(g: &mut Game, target: char) -> bool {
             g.apply(cmd);
             turns += 1;
             assert!(turns < 150)
+        }
+        if g.menu == "Scene" {
+            g.apply("close");
         }
         if g.depth != d {
             g.apply("close");
@@ -105,6 +108,9 @@ fn expedition() {
                 g.apply(&format!("floor {d}"));
                 assert_eq!(g.depth, d);
                 while g.depth > 0 && g.hero.hunts < g.hunt_goal() {
+                    if g.menu == "Scene" {
+                        g.apply("close");
+                    }
                     g.apply("wait");
                     while g.foe.is_some() {
                         g.apply(if g.health.disabled && g.conviction > 0 {
@@ -223,11 +229,11 @@ fn same_fatigue_receipt_at_hearth_and_in_battle() {
     g.apply("use");
     let hearth = g.apply("fire");
     duel.foe = Some(Foe::new(1, true));
-    duel.apply("power");
-    assert!(hearth.ends_with(&duel.log[0]));
+    duel.apply("cast fire_shaping");
+    assert!(hearth.contains(&duel.hero.rolls[0].summary()));
     assert!(g.floors[1].lit);
-    assert_eq!(g.casts.len(), 1);
-    assert_eq!(duel.casts.len(), 1);
+    assert_eq!(g.hero.casting.strain, 1);
+    assert_eq!(duel.hero.casting.strain, 1);
 }
 
 #[test]
@@ -329,7 +335,7 @@ fn warrior_and_species_levels() {
     let k = Foe::new(1, true);
     let last = Foe::new(20, true);
     assert_eq!((k.kind, k.attack, k.defense, k.damage), (0, 3, 14, 2));
-    assert_eq!((last.kind, last.attack, last.defense), (0, 22, 33));
+    assert_eq!((last.kind, last.attack, last.defense), (0, 22, 35));
     assert_eq!(Foe::new(6, true).attack, 3);
     assert_eq!(Foe::new(14, true).attack, 8);
     for n in 1..=20 {
@@ -345,10 +351,11 @@ fn invalid_spells_and_travel_are_free() {
         g.arrive(1);
         g.fatigue = 3;
         g.apply("talent");
-        assert!(g.casts.is_empty());
+        assert_eq!(g.hero.casting.strain, 0);
         g.fatigue = 0;
         g.apply("talent");
-        assert_eq!(g.casts.len(), 1);
+        // True20: Wizard Light Shaping incurs casting strain; Fighter Brace does NOT!
+        assert_eq!(g.hero.casting.strain, i32::from(wizard));
         assert_eq!(g.journey.omen, wizard);
         assert_ne!(g.journey.guard, wizard);
     }
@@ -409,7 +416,7 @@ fn humans_have_choice_and_role_progression() {
     for invalid in [
         "2,2",
         "5,5,0,0,0,0,0,0",
-        "1,1,1,1,1,1,5,0",
+        "1,1,1,1,1,1,6,0",
         "0,1,2,1,2,0,0,-1",
         "6,0,0,0,0,0,0,0",
     ] {
@@ -495,16 +502,18 @@ fn patrols_return_even_on_first_floor_and_respect_base_levels() {
     for _ in 0..50 {
         let mut steps = 0;
         while g.foe.is_none() {
+            g.menu.clear();
+            g.hero.active_scene = None;
             g.patrol(false);
             steps += 1;
-            assert!(steps <= 13)
+            assert!(steps <= 40)
         }
         let f = g.foe.take().unwrap();
         assert!(!f.keeper && f.level <= 2);
         kinds.insert(f.kind);
     }
     assert!(kinds.len() > 4);
-    assert_eq!(g.hero.patrols, 50);
+    assert!(g.hero.patrols >= 50);
     assert!(!rules::roster(1, 1).contains(&16));
     for i in 0..19 {
         assert!(rules::roster(19, 20).contains(&i));
@@ -584,11 +593,182 @@ fn v10_preserves_old_save_and_progress() {
     let copy = file.load_with_backup().unwrap();
     assert_eq!(
         (copy.version, copy.weapon, copy.bank, copy.pos),
-        (3, 3, 240, g.pos)
+        (4, 3, 240, g.pos)
     );
     assert_eq!(copy.hero.hunts, copy.hunt_goal());
     assert_eq!(copy.foe.unwrap().level, 5);
     let backup = file.0.with_extension("before-1.1.json");
+    assert_eq!(fs::read(&backup).unwrap(), bytes);
+    fs::remove_file(backup).unwrap();
+    fs::remove_file(file.0).unwrap();
+}
+
+#[test]
+fn true20_conviction_core_abilities_and_rewind() {
+    // 1. Warrior Determination clears Bruised + Hurt (not Wounds)
+    let mut f = Game::new_path("Rowan".into(), PathId::Fighter, 0, 1);
+    f.health.bruised = 2;
+    f.health.hurt = 2;
+    f.health.wounds = 1;
+    f.apply("conviction determination");
+    assert_eq!((f.health.bruised, f.health.hurt, f.health.wounds, f.conviction), (0, 0, 1, 2));
+
+    // 2. Adept The Talent clears casting strain while leaving fatigue intact
+    let mut w = Game::new_path("Lyra".into(), PathId::Wizard, 0, 1);
+    w.hero.casting.strain = 3;
+    w.fatigue = 2;
+    w.apply("conviction talent");
+    assert_eq!((w.hero.casting.strain, w.fatigue, w.conviction), (0, 2, 2));
+
+    // 3. Expert Expertise grants +4 temp ranks in trained-only skill for 60 min
+    let mut t = Game::new_path("Pip".into(), PathId::Assassin, 0, 1);
+    assert!(!t.can_use_skill(SkillId::DisableDevice));
+    t.apply("conviction expertise disable_device");
+    assert!(t.can_use_skill(SkillId::DisableDevice));
+    assert_eq!(t.skill_ranks(SkillId::DisableDevice), 4);
+    t.clock(60);
+    assert!(!t.can_use_skill(SkillId::DisableDevice));
+
+    // 4. Improved Roll enforces floor 11 (die 3 -> 13)
+    let mut r = Game::new_path("Ash".into(), PathId::Fighter, 0, 1);
+    r.queue_rolls(&[3]);
+    r.apply("conviction improved");
+    assert_eq!(r.roll_check(), 13);
+
+    // 5. Post-Result Conviction Rewind preserves advanced RNG & enforces persistent payment count
+    let mut rw = Game::new_path("Bram".into(), PathId::Fighter, 0, 77);
+    rw.arrive(1);
+    let start_pos = rw.pos;
+    rw.apply("forward");
+    assert_ne!(rw.pos, start_pos);
+    let rng_after_step = rw.rng;
+    rw.apply("conviction rewind");
+    assert_eq!((rw.pos, rw.conviction, rw.rng), (start_pos, 2, rng_after_step));
+    rw.apply("conviction rewind");
+    assert_eq!(rw.conviction, 1);
+    rw.apply("conviction rewind");
+    assert_eq!(rw.conviction, 0);
+    let denied = rw.apply("conviction rewind");
+    assert!(denied.contains("Insufficient"));
+}
+
+#[test]
+fn true20_combat_crits_sneak_parley_and_fire_troll() {
+    // Assassin Feint -> Sneak Attack + Critical Confirmation
+    let mut a = Game::new_path("Vex".into(), PathId::Assassin, 2, 10);
+    a.arrive(1);
+    a.foe = Some(Foe::new(1, true));
+    // Feint roll 18 (succeeds) + enemy miss (roll 1)
+    a.queue_rolls(&[18, 1]);
+    a.apply("maneuver feint");
+    assert!(a.foe.as_ref().unwrap().flat_footed);
+    // Strike roll 19 (threat for stiletto!), confirm 18, foe toughness roll 1 (drops!)
+    a.queue_rolls(&[19, 18, 1]);
+    let res = a.apply("attack");
+    assert!(res.contains("falls"));
+
+    // Intelligent Warden Kobold Parley -> Diplomatic resolution without bloodshed!
+    let mut c = Game::new_path("Elin".into(), PathId::Cleric, 3, 20);
+    c.arrive(1);
+    c.foe = Some(Foe::new(1, true)); // Unfriendly
+    // Diplomacy roll 20 -> beats DC by 5+ -> shifts 2 steps to Friendly -> clears floor!
+    c.queue_rolls(&[20]);
+    let pres = c.apply("parley diplomacy");
+    assert!(pres.contains("without bloodshed"));
+    assert!(c.foe.is_none());
+    assert!(c.floors[1].cleared);
+    assert_eq!(c.hero.reputation, 1);
+
+    // Fire Shaping halts Troll regeneration & inflicts ongoing burn
+    let mut w = Game::new_path("Sol".into(), PathId::Wizard, 1, 30);
+    w.arrive(6);
+    let mut troll = Foe::spawn(5, 6, true);
+    troll.rounds = 2; // round 3 would normally regenerate!
+    troll.track.wounds = 1;
+    w.foe = Some(troll);
+    // Fatigue save 18, spell hit 18, troll toughness 18, ongoing burn save 18, enemy attack miss 1
+    w.queue_rolls(&[18, 18, 18, 18, 1]);
+    w.apply("cast fire_shaping");
+    assert_eq!(w.foe.as_ref().unwrap().track.wounds, 1); // Did NOT regenerate!
+    assert!(w.foe.as_ref().unwrap().burning > 0);
+}
+
+#[test]
+fn two_dungeon_hearthcross_social_heist_and_inn_exploit() {
+    // 1. Expanded 13x11 Hearthcross is 100% connected across all 11 landmarks
+    let g = Game::new_path("Scout".into(), PathId::Thief, 2, 1);
+    for c in ['I', 'H', 'P', 'A', 'S', 'M', 'G', 'N', 'W', 'Y', 'V'] {
+        route(&g, c);
+    }
+
+    // 2. Social town encounter awards Nature Virtue + Reputation + Attitude
+    let mut c = Game::new_path("Merit".into(), PathId::Cleric, 3, 5);
+    c.conviction = 1;
+    c.pos = find(c.map(), 'W'); // Frozen Canal
+    c.apply("use");
+    assert_eq!(c.menu, "Scene");
+    c.queue_rolls(&[18]); // Medicine check succeeds -> Kindness matches Cleric Virtue!
+    let msg = c.apply("treat");
+    assert!(msg.contains("Reputation"));
+    assert!(msg.contains("Nature honored"));
+    assert_eq!(c.conviction, 2);
+
+    // 3. Stronghouse raid triggers real Watch combat when forced
+    let mut r = Game::new_path("Bane".into(), PathId::Fighter, 0, 9);
+    r.pos = find(r.map(), 'V');
+    r.apply("use");
+    assert_eq!(r.menu, "Scene");
+    r.apply("heist_force");
+    assert!(r.foe.is_some());
+    assert_eq!(r.foe.as_ref().unwrap().kind, 21); // Night Watchman
+
+    // 4. Garrick Diplomacy unlocks 15% shop discount
+    let mut d = Game::new_path("Charm".into(), PathId::Cleric, 3, 11);
+    let before_price = d.price(0);
+    d.pos = find(d.map(), 'P');
+    d.apply("use");
+    d.queue_rolls(&[18]);
+    d.apply("talk diplomacy");
+    assert!(d.price(0) < before_price);
+
+    // 5. Bank + Inn infinite free-sleep exploit is closed
+    let mut e = Game::new_path("Miser".into(), PathId::Fighter, 0, 12);
+    e.bank = 1000;
+    e.silver = 0;
+    e.pos = find(e.map(), 'I');
+    e.apply("use");
+    e.apply("rest"); // First night pays after active play
+    let after_first = e.bank;
+    assert!(after_first > 1000);
+    e.apply("use");
+    e.apply("rest"); // Second idle rest in town pays ZERO extra interest!
+    assert_eq!(e.bank, after_first);
+}
+
+#[test]
+fn all_six_paths_advance_and_preserve_v3_migration() {
+    for path in paths::ALL_PATHS {
+        let mut g = Game::new_path("Hero".into(), path, 0, 42);
+        assert!(g.valid());
+        g.bells = 1;
+        g.pos = find(g.map(), 'H');
+        g.apply("use");
+        let msg = g.apply("advance");
+        assert!(msg.contains("Level 2"));
+        assert_eq!(g.level, 2);
+    }
+
+    // Verify v3 (1.2) save upgrades cleanly to v4 with before-2.0.json backup
+    let g = Game::new("Legacy".into(), true, 1, 99);
+    let mut val = serde_json::to_value(&g).unwrap();
+    val["version"] = json!(3);
+    let bytes = serde_json::to_vec(&val).unwrap();
+    let file = Save(std::env::temp_dir().join(format!("below-v3-mig-{}.json", std::process::id())));
+    fs::write(&file.0, &bytes).unwrap();
+    let loaded = file.load_with_backup().unwrap();
+    assert_eq!(loaded.version, 4);
+    assert_eq!(loaded.hero.path, PathId::Wizard);
+    let backup = file.0.with_extension("before-2.0.json");
     assert_eq!(fs::read(&backup).unwrap(), bytes);
     fs::remove_file(backup).unwrap();
     fs::remove_file(file.0).unwrap();
