@@ -4,7 +4,8 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 if (!$Godot) { $Godot = if (Test-Path .tools/godot.exe) { '.tools/godot.exe' } else { (Get-Command godot).Source } }
 $Godot = (Resolve-Path -LiteralPath $Godot).Path
 $flavor = if ($LocalArt) {'Personal'} else {'Public'}
-$folder = Join-Path (Get-Location) "dist/Twenty-Below-2.0-$flavor"
+$folder = Join-Path (Get-Location) "dist/Twenty-Below-2.5-$flavor"
+if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
 $stage = Join-Path $folder 'game'
 $client = Join-Path $stage 'client'
 $notices = Join-Path $folder 'licenses'
@@ -24,7 +25,7 @@ foreach ($cue in ('bellworks','blade','chain','choir','cistern','coins','duel','
 if ($LocalArt) {
     $art = Join-Path $stage '.private'
     New-Item -ItemType Directory -Path $art -Force | Out-Null
-    $names = @('fighter','wizard','alyssa','orinda','regis','pip','kobold_king','huntress','alley_rogue','winter_paladin','npc_bram','npc_vex','urban_cutpurse','urban_footpad','urban_watchman','urban_cultist','weapon_sword','weapon_staff','prop_wellhead','prop_hearth','prop_bell_plinth','prop_lift_cage','prop_blue_anvil','prop_organ_pipes') + (0..5 | ForEach-Object { "local$_" }) + (0..18 | Where-Object { $_ -ne 7 } | ForEach-Object { "beast$_" }) + (0..13 | ForEach-Object { "saint$_" })
+    $names = @('fighter','wizard','alyssa','orinda','regis','alley_rogue','pip','kobold_king','npc_bram','npc_vex','urban_cutpurse','urban_footpad','urban_watchman','urban_cultist','weapon_sword','weapon_staff','weapon_mace','weapon_dagger','weapon_shield','prop_wellhead','prop_hearth','prop_bell_plinth','prop_lift_cage','prop_blue_anvil','prop_organ_pipes','prop_chest','prop_vault_door','prop_watch_post') + (0..5 | ForEach-Object { "local$_" }) + (0..18 | Where-Object { $_ -ne 7 } | ForEach-Object { "beast$_" }) + (0..13 | ForEach-Object { "saint$_" })
     foreach ($name in $names) { Copy-Item -LiteralPath ".private/$name.glb" -Destination $art }
     Copy-Item -LiteralPath '.private/calendar.txt' -Destination $art
     'Private art edition for local play. Keep this folder and archive private.' | Set-Content -LiteralPath "$folder/Personal edition.txt"
