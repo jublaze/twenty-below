@@ -251,18 +251,18 @@ impl Game {
     /// and persistent rewind payment count against the checkpoint baseline!
     pub fn perform_rewind(&mut self) -> String {
         if self.hero.ironbell {
-            return text("Ironbell Mode forbids Conviction Rewind — stand fast!");
+            return text("Ironbell Mode allows no Rewind. Stand fast!");
         }
         let Some(raw) = self.rewind.snapshot.clone() else {
-            return text("No rewind checkpoint available.");
+            return text("Nothing to rewind to.");
         };
         let baseline = self.rewind.baseline_conviction;
         let prev_payments = self.rewind.payments;
         if self.conviction < 1 || baseline - prev_payments < 1 {
-            return text("Insufficient Conviction at checkpoint to rewind.");
+            return text("Alas! Not enough Conviction to go back.");
         }
         let Ok(mut restored) = serde_json::from_str::<Game>(&raw) else {
-            return text("Checkpoint could not be restored.");
+            return text("Alas, that moment could not be restored.");
         };
         let current_rng = self.rng;
         let current_dice = self.dice.clone();
@@ -280,10 +280,10 @@ impl Game {
         };
         restored
             .log
-            .push(text("— Conviction Rewind (previous outcome undone) —"));
+            .push(text("— Conviction Rewind! Last deed undone —"));
         *self = restored;
         format!(
-            "Time turns back one beat. Conviction remaining: {}.",
+            "Time ticks back a beat! Conviction left: {}.",
             self.conviction
         )
     }
@@ -353,7 +353,7 @@ impl Game {
             } else {
                 self.fatigue = (self.fatigue + 1).min(4);
                 self.log
-                    .push(format!("Hunger gnaws: fatigue {}/4.", self.fatigue));
+                    .push(format!("Thy belly growls! Fatigue {}/4.", self.fatigue));
             }
         }
         if self.journey.travel % 14 == 0 {
@@ -362,7 +362,7 @@ impl Game {
             } else {
                 self.fatigue = (self.fatigue + 1).min(4);
                 self.log
-                    .push(format!("Thirst bites: fatigue {}/4.", self.fatigue));
+                    .push(format!("Thirst bites thee! Fatigue {}/4.", self.fatigue));
             }
         }
         let chill = self.chill();
@@ -446,7 +446,7 @@ impl Game {
         self.discover();
         self.menu = "Rescue".into();
         format!(
-            "The bell called the night porter. You lost {loss} silver and a day. Your bank is safe."
+            "Alas! The night porter dragged thee home. Lost {loss} silver and a day. Thy bank is safe."
         )
     }
 
@@ -465,60 +465,60 @@ impl Game {
         let d = self.depth;
         let f = &self.floors[d];
         let s = match self.tile() {
-            'Q' => "A brass notice. Read it to learn of a lost soul.",
-            'W' if d == 0 => "Frozen Canal  /  Cold mist drifts under the bridge. Press E to look closer.",
-            'W' => "A white lantern burns here.",
-            'Z' => "Black ice! Move off it to escape the killing cold.",
-            'N' if d == 0 => "Bell-Ringer's Row  /  Silent handbells hang above frosted doors. Press E to speak.",
-            'N' => "A shelter. Stop here for warmth.",
-            'I' => "The Lantern Inn  /  Hugh tends the fire. East to the Shrine, south to Kindling & Co.",
-            'H' => "Shrine of the Thaw  /  Elin keeps the bells. South to Market Square & the Well.",
-            'P' => "Kindling & Co.  /  Garrick's forge. East to Market Square, south to the Frozen Canal.",
-            'A' => "The Counting Vault  /  Maren guards the silver. West to Market Square.",
-            'M' => "Market Square  /  Hal cries the news. Press E to mingle, north to Shrine, south to the Well.",
-            'G' if d == 0 => "Town Watchpost  /  Captain Bram keeps the curfew ledger. Press E to speak.",
-            'G' => "The grille has risen. North to the stair.",
-            'Y' => "Guild Alley  /  Shadows crowd the rain barrels. Press E to seek Vex—mind thy purse at night!",
+            'Q' => "A brass note. Press E to read of a lost soul.",
+            'W' if d == 0 => "Frozen Canal  /  Cold mist under the bridge. Press E to look.",
+            'W' => "A white lamp burns here.",
+            'Z' => "Black ice! Step off fast before thy toes freeze!",
+            'N' if d == 0 => "Bell-Ringer's Row  /  Frozen bells over every door. Press E to talk.",
+            'N' => "A warm nook. Rest thee here.",
+            'I' => "Lantern Inn  /  Hugh tends the fire. East: Shrine. South: Kindling & Co.",
+            'H' => "Shrine of the Thaw  /  Elin keeps the bells. South: Market & Well.",
+            'P' => "Kindling & Co.  /  Garrick's shop. East: Market. South: Canal.",
+            'A' => "Counting Vault  /  Maren guards thy coin. West: Market.",
+            'M' => "Market Square  /  Hal yells the news. Press E to chat. South: Well.",
+            'G' if d == 0 => "Watchpost  /  Captain Bram keeps the watch book. Press E to talk.",
+            'G' => "The grille is up! Go north to the stair.",
+            'Y' => "Guild Alley  /  Press E to find Vex. Mind thy purse at night!",
             'V' if d == 0 && !self.hero.stronghouse_raided => {
-                "Collector's Stronghouse  /  Iron-bound doors & a Watchman on the stoop. Press E to case it."
+                "Stronghouse  /  Iron door and a Watchman outside. Press E to scout it."
             }
-            'V' if d == 0 => "Collector's Stronghouse  /  The strongbox stands quiet.",
-            'S' if d == 0 => "The Well  /  Water runs uphill in the frost. Press E to descend into the twenty floors.",
-            'S' => "The stair climbs one floor. Wait here to hunt.",
-            'K' if d == 1 => "East to the hearth. The brass compass knows the way to the bell.",
-            'K' => "The warden has fallen. Find the bell on this floor.",
-            'J' if d == 1 => "A frozen rope leads south. A fountain sings to the east.",
-            'J' => "A knot in the rope marks the road to the warden. Try your map.",
+            'V' if d == 0 => "Stronghouse  /  The vault sits empty and quiet.",
+            'S' if d == 0 => "The Well  /  Press E to go down into the twenty floors.",
+            'S' => "Stair up one floor. Wait here to hunt foes.",
+            'K' if d == 1 => "East to the hearth. Follow thy compass to the bell.",
+            'K' => "The warden is down! Go grab this floor's bell.",
+            'J' if d == 1 => "Frozen rope goes south. A fountain sings east.",
+            'J' => "A rope knot points to the warden. Check thy map!",
             'F' if !f.drank => {
                 return format!(
-                    "Saint of {}  /  Water stirs beneath the stone. Drink?",
+                    "Saint of {}  /  Water ripples here. Press E to drink?",
                     SAINTS[(d - 1) % 14]
                 )
             }
-            'F' => "The water has stilled.",
+            'F' => "The spring is still now.",
             'B' if self.bells >= d => {
-                "An empty plinth. Find the lift, or use the return cord on your map."
+                "Empty stand. Find the lift, or pull thy return cord."
             }
-            'B' if !f.cleared => "A knot seals the bell. Defeat or parley past the warden first.",
-            'B' => "The silver bell hangs by a single thread. Take it?",
-            'L' if !f.gate => "You remember this chain. Pull it to call the lift.",
-            'L' => "Pull the chain to climb. Every fifth chain runs home.",
-            'U' if !f.lit => "Frost seals the hearth. Light it to warm this floor.",
-            'U' => "The embers are still warm. Rest your hands.",
-            'V' if !f.cache => "A brass coffer in the ice. Take it?",
-            'O' if !self.hero.finds[d] => "A keepsake on a stand. Claim it?",
-            'C' => "The stones are clawed. This is a hunting ground.",
-            'D' if !f.riddle => "Two bells guard a little lock. Inspect them.",
-            'R' => "A brass mirror reflects corridors you have never seen. Look closer?",
+            'B' if !f.cleared => "Sealed tight! Beat or talk past the warden first.",
+            'B' => "A silver bell hangs by a thread. Take it?",
+            'L' if !f.gate => "Pull this chain to call the lift!",
+            'L' => "Pull the chain to climb. Every fifth runs straight home.",
+            'U' if !f.lit => "Cold hearth! Light it to warm this floor.",
+            'U' => "Warm coals! Toast thy chilly hands here.",
+            'V' if !f.cache => "A brass box in the ice! Grab it?",
+            'O' if !self.hero.finds[d] => "A shiny keepsake sits here! Take it?",
+            'C' => "Clawed stone. Foes hunt here.",
+            'D' if !f.riddle => "Two bells guard a lock. Press E to look.",
+            'R' => "A brass mirror shows strange halls. Peer in?",
             _ if d == 0 => {
-                "Hearthcross  /  Inn (NW) • Shrine (N) • Market (C) • Well (S) • Shop (W) • Bank (E) • Canal & Alleys (S)"
+                "Hearthcross  /  Inn NW • Shrine N • Market C • Well S • Shop W • Bank E"
             }
-            _ if self.heat == 0 => "Freezing! Seek a hearth or use a return cord.",
+            _ if self.heat == 0 => "Thou art freezing! Find a fire or pull thy return cord!",
             _ if self.bells >= d => {
-                "The bell pulls toward home. Find the lift or use the return cord."
+                "Thy bell tugs homeward. Find the lift or pull thy return cord."
             }
-            _ if f.cleared => "The warden's key hums. Seek the bell.",
-            _ => "Find the warden, claim the bell, return to the shrine.",
+            _ if f.cleared => "The warden's key hums. Go find the bell!",
+            _ => "Beat the warden, take the bell, head home.",
         };
         text(s)
     }
@@ -528,10 +528,10 @@ impl Game {
         let q = step(self.pos, self.heading + if back { 2 } else { 0 });
         let tile = at(self.map(), q);
         if tile == '#' {
-            return text("Stone.");
+            return text("Thou hast found a wall.");
         }
         if d > 0 && tile == 'G' && !self.floors[d].gate {
-            return text("A grille blocks the stair. The release hangs beyond it.");
+            return text("A locked grille blocks the stair. Find the chain!");
         }
         self.prev = self.pos;
         self.pos = q;
@@ -550,7 +550,7 @@ impl Game {
                 if let Some(scene) = town_scene_for_tile('Y', hour, self.bells, self.hero.stronghouse_raided, self.hero.town_threat) {
                     self.hero.active_scene = Some(scene);
                     self.menu = "Scene".into();
-                    return text("Footsteps block Guild Alley! Knives glint in the frost.");
+                    return text("Hark! Footsteps block Guild Alley. Knives glint!");
                 }
             }
             return self.hint();
@@ -569,9 +569,9 @@ impl Game {
                 let intel = foe.is_intelligent();
                 self.begin_duel(foe, Vec::new());
                 return text(if intel {
-                    "The warden bars the way. Strike, maneuver, cast, parley, or retreat."
+                    "The warden bars thy way! Fight, cast, talk, or run."
                 } else {
-                    "The warden bars the way. Strike, guard, maneuver, or retreat."
+                    "The warden bars thy way! Fight, guard, or run."
                 });
             }
             'C' if !f.side => {
@@ -579,7 +579,7 @@ impl Game {
                 f.side = true;
                 let foe = Foe::new(d as i32, false);
                 self.begin_duel(foe, Vec::new());
-                return text("An outcast breaks from the ice!");
+                return text("An outcast bursts from the ice!");
             }
             'X' if !f.trap.contains(&q) => {
                 f.trap.push(q);
@@ -596,17 +596,17 @@ impl Game {
                     bonus,
                     13,
                     ok,
-                    if ok { "Evaded" } else { "Spun & Chilled" },
+                    if ok { "Dodged!" } else { "Spun & chilled" },
                     format!("Reflex+Search/2 {bonus:+}"),
                 ));
                 if !ok {
                     self.heading = (self.heading + 2) % 4;
                     self.heat = (self.heat - 24).max(0);
                     return text(
-                        "A glass stair turns beneath you. Facing reversed. You lose 24 warmth.",
+                        "Whoops! A glass stair spins thee around! (-24 warmth)",
                     );
                 }
-                return text("A click. You step clear before the glass stair turns.");
+                return text("Click! Thou leapest clear of a glass trap.");
             }
             'T' => {
                 f.folded = true;
@@ -614,7 +614,7 @@ impl Game {
                 self.pos = find(self.map(), 'L');
                 self.heading = 0;
                 return text(
-                    "A bell rings backwards. You wake at a chain. Pull it to call the lift.",
+                    "A bell rings backwards! Thou wakest by the lift chain.",
                 );
             }
             _ => {}
@@ -688,22 +688,22 @@ impl Game {
                 let bonus = match (d - 1) % 4 {
                     0 => {
                         self.conviction = (self.conviction + 1).min(self.max_conviction() + 2);
-                        "Conviction rises."
+                        "+1 Conviction!"
                     }
                     1 => {
                         self.bank += 10;
-                        "Ten silver ring in the vault."
+                        "+10 silver in thy bank!"
                     }
                     2 => {
                         self.food += 3;
-                        "Three apples float to the surface."
+                        "+3 apples bob up!"
                     }
                     _ => {
                         self.bandages += 1;
-                        "The saint offers a bandage."
+                        "+1 bandage!"
                     }
                 };
-                format!("Warmth restored. You recover one injury. {bonus}")
+                format!("Huzzah! Warm again and healed one wound. {bonus}")
             }
             'Q' => {
                 self.journey.leads[d] = true;
@@ -714,7 +714,7 @@ impl Game {
             'N' => {
                 self.heat = 100;
                 self.journey.cold = 0;
-                text("A sheltered niche. Thy fingers can feel again.")
+                text("A cozy nook! Thy fingers thaw at last.")
             }
             'L' => {
                 self.journey.lost = false;
@@ -724,14 +724,14 @@ impl Game {
             'U' if !self.floors[d].lit => self.open("Hearth"),
             'U' => {
                 self.heat = 100;
-                text("The iron holds its heat. Warmth restored.")
+                text("Warm coals! Thou art toasty again.")
             }
             'V' if !self.floors[d].cache => {
                 self.floors[d].cache = true;
                 let n = 18 + d as i32;
                 self.silver += n;
                 self.bandages += 1;
-                format!("You recover {n} silver and a bandage.")
+                format!("Huzzah! Thou findest {n} silver and a bandage.")
             }
             'D' if !self.floors[d].riddle => self.open("Echo"),
             'R' => {
@@ -741,7 +741,7 @@ impl Game {
                         self.floors[d].seen.push(p);
                     }
                 }
-                text("Five landmarks appear on your map. The mirror gives no directions.")
+                text("Five spots pop onto thy map. No directions, though.")
             }
             _ => self.hint(),
         }
@@ -753,22 +753,22 @@ impl Game {
             return self.hint();
         };
         let Some(choice) = scene.choices.iter().find(|c| c.id == choice_id).cloned() else {
-            return text("Choose one of the available options.");
+            return text("Prithee, pick one of the choices!");
         };
 
         // Check power eligibility first
         if let Some(power) = choice.power {
             if !self.knows_power(power) {
-                return format!("Requires supernatural power: {}.", power.name());
+                return format!("Thou needest the power {} for that.", power.name());
             }
             if power.fatiguing() && !self.power_cost() {
-                return text("Too exhausted to channel power right now.");
+                return text("Alas, thou art too tired to cast right now.");
             }
         }
         if let Some(skill) = choice.skill {
             if !self.can_use_skill(skill) {
                 return format!(
-                    "{} requires training (or Expert's Expertise).",
+                    "Thou needest {} training (or Expertise).",
                     skill.name()
                 );
             }
@@ -776,10 +776,10 @@ impl Game {
 
         // Special cost checks for item/silver scene options
         if choice.id == "calm_ration" && self.food < 1 {
-            return text("Thou hast no rations left to share.");
+            return text("Alas, thy pack is out of food.");
         }
         if choice.id == "barnaby_buy" && self.silver < 12 {
-            return text("Need 12 silver for Old Barnaby's Deep Bundle.");
+            return text("Thou needest 12 silver for Barnaby's bundle.");
         }
 
         self.slept_idle = false;
@@ -851,7 +851,7 @@ impl Game {
                     self.hero.resolved_scenes.push(scene.id.clone());
                 }
                 return format!(
-                    "{} draws a weapon! Steel flashes in the frost.",
+                    "Hark! {} draws steel!",
                     self.foe.as_ref().unwrap().name
                 );
             }
@@ -869,7 +869,7 @@ impl Game {
                     self.hero.town_threat = (self.hero.town_threat - 1).max(0);
                     self.resident_mut(ResidentId::Hal).attitude =
                         self.resident_mut(ResidentId::Hal).attitude.shift(1);
-                    text("You unmask the clipped scales! The peddler flees; Market Square cheers (+1 Reputation, -1 Town Threat).")
+                    text("Thou exposest the rigged scales! The cheat flees! (+1 Reputation, -1 Threat)")
                 }
                 "market_perform" => {
                     self.silver += 12;
@@ -878,19 +878,19 @@ impl Game {
                     self.hero.town_threat = (self.hero.town_threat - 1).max(0);
                     self.resident_mut(ResidentId::Hal).attitude =
                         self.resident_mut(ResidentId::Hal).attitude.shift(1);
-                    text("Your bright winter ballad draws the entire square away from the con (+12s, +1 Rep, -1 Town Threat)!")
+                    text("Thy song steals the crowd from the con! (+12s, +1 Rep, -1 Threat)")
                 }
                 "shakedown" => {
                     self.silver += 14;
                     self.hero.reputation -= 1;
-                    text("He palms you 14 silver with shaking hands (-1 Reputation).")
+                    text("He slips thee 14 silver with shaking hands. (-1 Reputation)")
                 }
                 "gossip" => {
                     let next_floor = (self.bells + 1).min(20);
                     let w = Foe::new(next_floor as i32, true);
                     self.record_assessed(w.kind);
                     format!(
-                        "Hal whispers: 'Floor {next_floor} is held by {} (weakest save: {}).'",
+                        "Hal whispers: 'Floor {next_floor} hath {}. Weakest save: {}!'",
                         w.name,
                         if w.will <= w.reflex && w.will <= w.fort {
                             "Will"
@@ -907,84 +907,84 @@ impl Game {
                     self.silver += 10;
                     self.resident_mut(ResidentId::Bram).attitude =
                         self.resident_mut(ResidentId::Bram).attitude.shift(1);
-                    text("Watchman Toren regains feeling in his hands and presses 10 silver into yours. Captain Bram will hear of this (+1 Reputation, -1 Town Threat).")
+                    text("Toren's hands thaw! He gives thee 10 silver and tells Bram. (+1 Reputation, -1 Threat)")
                 }
                 "loot" => {
                     self.silver += 16;
                     self.hero.reputation -= 1;
-                    text("You palm the silver watch-seal cleanly (+16s, -1 Reputation).")
+                    text("Thou swipest his silver seal! (+16s, -1 Reputation)")
                 }
                 "diplomacy" => {
                     self.silver += 12;
                     self.hero.town_threat = (self.hero.town_threat - 1).max(0);
                     self.resident_mut(ResidentId::Bram).attitude =
                         self.resident_mut(ResidentId::Bram).attitude.shift(1);
-                    text("Captain Bram nods grimly and pays a 12 silver informant stipend (-1 Town Threat).")
+                    text("Bram nods and pays thee 12 silver for the tip. (-1 Threat)")
                 }
                 "bluff" => {
                     self.silver += 8;
-                    text("Bram buys the writ and lets slip the Stronghouse's shift schedule (+8s).")
+                    text("Bram buys thy tale and spills the Stronghouse guard times! (+8s)")
                 }
                 "intimidate_muggers" => {
                     self.hero.reputation += 1;
                     self.hero.muggings_stopped += 1;
                     self.hero.town_threat = (self.hero.town_threat - 1).max(0);
                     self.silver += 6;
-                    text("Your glare sends both cutpurses bolting—one drops 6 silver (+1 Rep, -1 Town Threat).")
+                    text("Thy glare scares both thugs off! One drops 6 silver. (+1 Rep, -1 Threat)")
                 }
                 "bluff_muggers" | "stealth_muggers" => {
                     self.hero.town_threat = (self.hero.town_threat - 1).max(0);
-                    text("The muggers scatter into the fog. You walk on untouched (-1 Town Threat).")
+                    text("The thugs run into the fog! Thou walkest on. (-1 Threat)")
                 }
                 "fence_deal" => {
                     self.bandages += 1;
                     self.hero.consumables.smoke_bomb += 1;
                     self.resident_mut(ResidentId::Vex).attitude =
                         self.resident_mut(ResidentId::Vex).attitude.shift(1);
-                    text("Vex grins and tosses you a bandage, a Smoke Bomb, and word of the Stronghouse.")
+                    text("Vex grins and tosses thee a bandage, a Smoke Bomb, and Stronghouse tips.")
                 }
                 "fence_mind" => {
                     self.silver += 15;
-                    text("You pluck the loose brick's location straight from Vex's mind (+15 silver).")
+                    text("Thou readest Vex's mind and findest his loose brick! (+15s)")
                 }
                 "fence_raid" => {
                     self.silver += 22;
-                    text("Vex backs off with hands raised and slides 22 silver across the cobbles.")
+                    text("Vex raises his hands and slides thee 22 silver.")
                 }
                 "heist_stealth" => {
                     self.hero.stronghouse_raided = true;
                     self.silver += 40;
                     self.bandages += 2;
                     self.hero.consumables.thieves_picks += 1;
-                    text("Silent as frost! You crack the strongbox for 40 silver, 2 bandages & Thieves' Picks.")
+                    text("Quiet as snow! Thou crackest the box: +40s, 2 bandages & Thieves' Picks!")
                 }
                 "heist_return" => {
                     self.hero.stronghouse_raided = true;
                     self.hero.reputation += 2;
                     self.hero.town_threat = (self.hero.town_threat - 2).max(0);
                     self.silver += 15;
-                    text("You return the seized heirlooms to Bell-Ringer's Row (+2 Rep, -2 Town Threat, +15s — Hearthcross celebrates!).")
+                    text("Huzzah! Thou givest the stolen goods back! (+2 Rep, -2 Threat, +15s)")
                 }
                 "comfort" => {
                     self.hero.reputation += 1;
                     self.conviction = (self.conviction + 1).min(self.max_conviction() + 1);
-                    text("Widow Martha wipes her eyes and rings a tiny clear note for your journey (+1 Reputation).")
+                    text("Widow Martha smiles and rings a tiny bell for thee. (+1 Rep, +1 Conviction)")
                 }
                 "craft_bell" => {
                     self.food += 1;
                     self.hero.consumables.warming_draught += 1;
                     self.silver += 10;
-                    text("The mended fork rings true! Martha gifts you hot bread, a Warming Draught & 10 silver.")
+                    text("The fixed fork rings clear! Martha gives thee bread, Warming Draught & 10s.")
                 }
                 "arcana_bell" => {
                     self.journey.omen = true;
-                    text("The silent handbells hum with resonance—thy next foe's guard is exposed (+2 Insight).")
+                    text("The frozen bells hum! Next foe's guard is wide open. (+2 Insight)")
                 }
                 "martha_heart" => {
                     self.hero.reputation += 2;
                     self.conviction = (self.conviction + 1).min(self.max_conviction() + 1);
                     self.hero.consumables.warming_draught += 1;
-                    text("Heart Shaping lifts the frost from Martha's grief (+2 Rep, +1 Conviction, +1 Warming Draught).")
+                    text("Heart Shaping eases Martha's sorrow! (+2 Rep, +1 Conviction, +1 Warming Draught)")
                 }
                 // Recurring Dungeon Characters (Kestrel, Trapped Watch Patrol, Old Barnaby)!
                 "kestrel_partner" => {
@@ -993,21 +993,21 @@ impl Game {
                     self.silver += 12;
                     let bell = find(self.map(), 'B');
                     if !self.floors[self.depth].seen.contains(&bell) { self.floors[self.depth].seen.push(bell); }
-                    text("Kestrel shakes thy hand! 'Deal, partner.' (+12s, Bell marked; she'll remember you on Floor 8!)")
+                    text("Kestrel shakes thy hand! 'Deal!' (+12s, Bell marked; see her on Floor 8!)")
                 }
                 "kestrel_outwit" => {
                     self.hero.kestrel_stage = 1;
                     self.hero.kestrel_ally = false;
                     self.silver += 20;
                     self.hero.consumables.alchemists_fire += 1;
-                    text("Kestrel dashes down the wrong hall! You claim +20 silver and an Alchemist's Fire.")
+                    text("Kestrel runs the wrong way! Thou grabbest +20s and Alchemist's Fire.")
                 }
                 "kestrel_pick" => {
                     self.hero.kestrel_stage = 1;
                     self.hero.kestrel_ally = false;
                     self.silver += 16;
                     self.hero.consumables.smoke_bomb += 1;
-                    text("Deft fingers snag her Smoke Bomb and 16 silver before she blinks!")
+                    text("Quick fingers! Thou nabbest her Smoke Bomb and 16 silver.")
                 }
                 "patrol_climb" | "patrol_disable" | "patrol_med" => {
                     self.hero.town_threat = (self.hero.town_threat - 2).max(0);
@@ -1019,7 +1019,7 @@ impl Game {
                     } else if choice.id == "patrol_med" {
                         self.hero.consumables.warming_draught += 1;
                     }
-                    text("Sergeant Aldric salutes! The Watch patrol makes it home (-2 Town Threat, +2 Rep, +18s, Bram warms up)!")
+                    text("Huzzah! Aldric's patrol gets home safe! (-2 Threat, +2 Rep, +18s)")
                 }
                 "kestrel2_coop" => {
                     self.hero.kestrel_stage = 2;
@@ -1027,12 +1027,12 @@ impl Game {
                     self.silver += 28;
                     self.hero.reputation += 1;
                     self.hero.consumables.alchemists_fire += 1;
-                    text("You haul the cistern cache together (+28s, +1 Alchemist's Fire, +1 Rep in Hearthcross)!")
+                    text("Together ye haul the stash! (+28s, +1 Alchemist's Fire, +1 Rep)")
                 }
                 "kestrel2_stealth" => {
                     self.hero.kestrel_stage = 2;
                     self.silver += 18;
-                    text("Silent as snow, you slip past Kestrel's crew with 18 silver!")
+                    text("Quiet as snow, thou sneakest past Kestrel's crew with 18 silver!")
                 }
                 "barnaby_buy" | "barnaby_craft" => {
                     if choice.id == "barnaby_buy" { self.silver -= 12; }
@@ -1041,14 +1041,14 @@ impl Game {
                     self.hero.consumables.antitoxin += 1;
                     self.bandages += 2;
                     self.heat = 100;
-                    text("Old Barnaby packs thy belt with Alchemist's Fire, Warming Draught, Antitoxin & 2 Bandages!")
+                    text("Barnaby packs thy belt: Alchemist's Fire, Warming Draught, Antitoxin & 2 Bandages!")
                 }
                 "barnaby_haggle" => {
                     self.hero.consumables.warming_draught += 1;
                     self.hero.consumables.smoke_bomb += 1;
                     let bell = find(self.map(), 'B');
                     if !self.floors[self.depth].seen.contains(&bell) { self.floors[self.depth].seen.push(bell); }
-                    text("Barnaby laughs over your tales and gifts a Warming Draught, Smoke Bomb & marks the Bell!")
+                    text("Barnaby laughs! He gives thee Warming Draught, Smoke Bomb & marks the Bell!")
                 }
                 "kestrel3_gift" => {
                     self.hero.kestrel_stage = 3;
@@ -1058,14 +1058,14 @@ impl Game {
                     self.hero.consumables.warming_draught += 1;
                     let bell = find(self.map(), 'B');
                     if !self.floors[self.depth].seen.contains(&bell) { self.floors[self.depth].seen.push(bell); }
-                    text("Kestrel hands over her deep satchel (+35s, Alchemist's Fire, Warming Draught, +2 Rep & Bell marked)!")
+                    text("Kestrel gives thee her bag! (+35s, Alchemist's Fire, Warming Draught, +2 Rep, Bell marked)")
                 }
                 "kestrel3_truth" => {
                     self.hero.kestrel_stage = 3;
                     self.silver += 25;
                     self.journey.omen = true;
                     self.conviction = (self.conviction + 1).min(self.max_conviction() + 1);
-                    text("Kestrel whispers the Last Kobold's tactic (+2 Insight, +1 Conviction, +25s)!")
+                    text("Kestrel shares the Kobold King's trick! (+2 Insight, +1 Conviction, +25s)")
                 }
                 // Dungeon multi-dimensional social & skill-utility scenes!
                 "calm_diplomacy" | "calm_perform" | "calm_light" | "calm_ration" => {
@@ -1083,45 +1083,45 @@ impl Game {
                             self.floors[self.depth].seen.push(stair);
                         }
                     }
-                    text("Little Mara takes thy hand and follows you safely to the lift! (+1 Reputation, +12 banked silver).")
+                    text("Little Mara takes thy hand to the lift! (+1 Rep, +12 banked silver)")
                 }
                 "span_jump" => {
                     self.silver += 18;
                     self.hero.consumables.alchemists_fire += 1;
-                    text("Clean leap over the freezing chasm! You claim +18 silver and an Alchemist's Fire.")
+                    text("Clean jump! Thou grabbest +18s and an Alchemist's Fire.")
                 }
                 "cistern_swim" => {
                     self.silver += 22;
                     self.hero.consumables.warming_draught += 1;
-                    text("Bold plunge! You surface with +22 silver and a sealed Warming Draught.")
+                    text("Brr! Bold dive! Thou findest +22s and a Warming Draught.")
                 }
                 "cistern_craft" => {
                     self.silver += 12;
                     self.journey.omen = true;
-                    text("Sparks fly off the blue anvil-stone! Thy edge rings sharp (+2 Insight next duel & +12s).")
+                    text("Sparks fly! Thy blade rings sharp! (+2 Insight next fight, +12s)")
                 }
                 "cistern_survival" => {
                     self.silver += 16;
                     self.heat = (self.heat + 20).min(100);
-                    text("You channel the current aside cleanly (+16 silver & +20 warmth).")
+                    text("Thou turnest the icy stream aside! (+16s, +20 warmth)")
                 }
-                "leave_child" | "span_skip" => text("You press onward into the frost."),
+                "leave_child" | "span_skip" => text("Thou walkest on into the frost."),
                 "hunter_sense" => {
                     self.silver += 15;
                     let bell = find(self.map(), 'B');
                     if !self.floors[self.depth].seen.contains(&bell) {
                         self.floors[self.depth].seen.push(bell);
                     }
-                    text("You point out the tripwire. Corin laughs nervously, marks the Bell on your map, and pays 15 silver.")
+                    text("Thou spottest the wire! Corin marks the Bell and pays 15s.")
                 }
                 "hunter_bluff" => {
                     self.silver += 18;
                     self.bandages += 1;
-                    text("Corin bolts down the passage, leaving 18 silver and a bandage behind!")
+                    text("Corin flees! He drops 18 silver and a bandage.")
                 }
                 "hunter_sleight" => {
                     self.silver += 22;
-                    text("Smooth fingers lift his brass coffer key (+22 silver) before he ever notices.")
+                    text("Sly fingers lift his box key! (+22s)")
                 }
                 "hunter_diplomacy" => {
                     self.silver += 10;
@@ -1129,7 +1129,7 @@ impl Game {
                     if !self.floors[self.depth].seen.contains(&bell) {
                         self.floors[self.depth].seen.push(bell);
                     }
-                    text("Corin disarms the wire himself. You split 10 silver and he marks the Bell on your map.")
+                    text("Corin unhooks the wire. Ye split 10s, and he marks the Bell.")
                 }
                 "delver_medicine" | "delver_cure" => {
                     self.hero.reputation += 1;
@@ -1138,36 +1138,36 @@ impl Game {
                     if !self.floors[self.depth].seen.contains(&bell) {
                         self.floors[self.depth].seen.push(bell);
                     }
-                    text("The scout steadies his breath and tells thee the Warden's blind spot (+2 Insight, Bell marked, +1 Reputation).")
+                    text("The scout perks up and shares the Warden's weak spot! (+2 Insight, Bell marked, +1 Rep)")
                 }
                 "delver_rob" => {
                     self.silver += 20;
                     self.bandages += 1;
                     self.hero.reputation -= 2;
-                    text("You strip his purse (+20s, +1 bandage) and leave him to the cold (-2 Reputation).")
+                    text("Fie! Thou robbest his purse (+20s, +1 bandage) and walkest away. (-2 Rep)")
                 }
                 "span_climb" => {
                     self.silver += 16;
-                    text("Steady grip! You cross the slick ledge and claim 16 silver.")
+                    text("Good grip! Thou crossest the icy ledge for 16 silver.")
                 }
                 "span_disable" | "span_move" => {
                     self.silver += 18;
                     self.bandages += 1;
-                    text("You retrieve the strongbox cleanly without wetting a boot (+18s, +1 bandage).")
+                    text("Dry boots and full hands! (+18s, +1 bandage)")
                 }
-                _ => text("The encounter resolves in your favor."),
+                _ => text("Huzzah! That went thy way."),
             }
         } else {
             match choice.id.as_str() {
                 "span_climb" => {
                     self.heat = (self.heat - 20).max(0);
-                    text("Your boot slips into black water (-20 warmth). You haul yourself back dry-handed.")
+                    text("Splash! Thy boot hits icy water (-20 warmth). Empty hands.")
                 }
                 "hunter_sense" | "hunter_bluff" => {
                     self.heat = (self.heat - 12).max(0);
-                    text("The wire snaps with a blast of frost (-12 warmth) while Corin vanishes laughing.")
+                    text("Snap! A blast of frost hits thee (-12 warmth). Corin runs off laughing.")
                 }
-                _ => text("Your effort falls short; the moment slips away."),
+                _ => text("Alas, that fell short."),
             }
         };
 
@@ -1181,14 +1181,14 @@ impl Game {
 
     fn resident_talk(&mut self, approach: &str) -> String {
         let Some(res_id) = ResidentId::from_tile(self.tile()) else {
-            return text("No one stands here to converse with.");
+            return text("Nobody is here to talk to. Just cold air.");
         };
         self.slept_idle = false;
         let current_att = self.resident_mut(res_id).attitude;
         let talked = self.resident_mut(res_id).talked_today;
         if talked && approach != "gather" {
             return format!(
-                "{} smiles: 'We've spoken enough today, delver. Return after midnight.'",
+                "{} smiles: 'Enough talk for today! Come back after midnight.'",
                 res_id.name()
             );
         }
@@ -1216,16 +1216,16 @@ impl Game {
                     }
                     let att = r.attitude.name();
                     format!(
-                        "{} warms to thee (Attitude: {att}).{}",
+                        "{} warms to thee! (Attitude: {att}){}",
                         res_id.name(),
                         if res_id == ResidentId::Garrick && att != "Indifferent" {
-                            " Gear prices reduced 15%!"
+                            " Gear 15% off!"
                         } else {
                             ""
                         }
                     )
                 } else {
-                    format!("{} listens politely, unmoved.", res_id.name())
+                    format!("{} nods politely, unmoved.", res_id.name())
                 }
             }
             "gather" => {
@@ -1240,7 +1240,7 @@ impl Game {
                     bonus,
                     dc,
                     ok,
-                    if ok { "Intel gained" } else { "Only rumors" },
+                    if ok { "Clue gained" } else { "No news" },
                     format!("GatherInfo+Rep {bonus:+}"),
                 ));
                 self.clock(10);
@@ -1248,19 +1248,19 @@ impl Game {
                     let w = Foe::new(next_floor as i32, true);
                     self.record_assessed(w.kind);
                     format!(
-                        "{} shares a whisper: 'Floor {next_floor} ({}) is watched by {} — watch for {}.'",
+                        "{} whispers: 'Floor {next_floor} ({}) hath {} — watch for {}!'",
                         res_id.name(),
                         TITLES[next_floor],
                         w.name,
                         w.trait_kind().name()
                     )
                 } else {
-                    format!("{} shakes their head: 'Only cold wind up the well today.'", res_id.name())
+                    format!("{} shrugs: 'Only cold wind today.'", res_id.name())
                 }
             }
             "perform" => {
                 if self.hero.busked_today {
-                    return text("Thou hast already played Hearthcross today. Return after midnight!");
+                    return text("Thou hast sung today already. Try again after midnight!");
                 }
                 self.hero.busked_today = true;
                 let die = self.roll_check();
@@ -1273,7 +1273,7 @@ impl Game {
                     perf,
                     dc,
                     ok,
-                    if ok { "Crowd cheers!" } else { "Polite applause" },
+                    if ok { "Crowd cheers!" } else { "Polite claps" },
                     format!("Perform {perf:+}"),
                 ));
                 self.clock(20);
@@ -1282,13 +1282,13 @@ impl Game {
                     self.silver += tips;
                     let r = self.resident_mut(res_id);
                     r.attitude = r.attitude.shift(1);
-                    format!("Your song warms the frost! Crowd tosses {tips} silver & {}'s Attitude rises!", res_id.name())
+                    format!("Huzzah! Thy song warms the square! +{tips} silver & {}'s Attitude rises!", res_id.name())
                 } else {
                     self.silver += 3;
                     text("A few smiles and 3 silver in thy cap.")
                 }
             }
-            _ => text("Choose diplomacy, gather, or perform."),
+            _ => text("Pick diplomacy, gather, or perform."),
         }
     }
 
@@ -1300,17 +1300,17 @@ impl Game {
             return self.resident_talk(sub);
         }
         let (price, label) = match cmd {
-            "supplies" => (3, "3 rations and 3 waters"),
+            "supplies" => (3, "3 rations & 3 waters"),
             "bandage" => (4, "a bandage"),
-            "alchemists_fire" => (8, "Alchemist's Fire flask"),
-            "antitoxin" => (6, "Antitoxin vial"),
+            "alchemists_fire" => (8, "Alchemist's Fire"),
+            "antitoxin" => (6, "Antitoxin"),
             "warming_draught" => (7, "Warming Draught"),
             "thieves_picks" => (10, "Thieves' Picks (+2 Disable)"),
-            "smoke_bomb" => (8, "Smoke Bomb (clean escape)"),
-            _ => return text("Already at maximum."),
+            "smoke_bomb" => (8, "Smoke Bomb"),
+            _ => return text("Already at max!"),
         };
         if self.silver < price {
-            return text("You need more silver. Check the bank.");
+            return text("Thou dost need more silver. Check thy bank!");
         }
         self.silver -= price;
         match cmd {
@@ -1360,14 +1360,14 @@ impl Game {
                     }
                     self.menu.clear();
                     return format!(
-                        "A quiet morning. Restored for {cost} silver. (Venture forth to earn new bank interest.)"
+                        "Morning! Rested for {cost} silver. (Go explore to earn bank interest.)"
                     );
                 }
                 self.slept_idle = true;
                 self.clock(mins);
                 self.menu.clear();
                 format!(
-                    "A new morning. Restored for {cost} silver. The bank has your daily income."
+                    "Good morrow! Rested for {cost} silver. Thy bank paid out!"
                 )
             }
             ("Bank", "deposit") => {
@@ -1375,25 +1375,25 @@ impl Game {
                 let amount = self.silver.min((900_000_000 - self.bank).max(0));
                 self.bank += amount;
                 self.silver -= amount;
-                text("Your purse is safe.")
+                text("Thy purse is safe!")
             }
             ("Bank", "withdraw") => {
                 self.clear_checkpoint();
                 self.silver += self.bank;
                 self.bank = 0;
-                text("You empty your account.")
+                text("Thou takest all thy silver.")
             }
             ("Bank", "ten") => {
                 self.clear_checkpoint();
                 let n = self.bank.min(10);
                 self.silver += n;
                 self.bank -= n;
-                format!("Withdrew {n} silver.")
+                format!("Took {n} silver.")
             }
             ("Shrine", "end") if self.bells == 20 && !self.ended => {
                 self.ended = true;
                 self.menu = "Dawn".into();
-                text("For the first time in a century, the town hears birdsong.")
+                text("Huzzah! After a hundred years, the town hears birds sing!")
             }
             ("Shrine", "advance" | "advance 0" | "advance 1" | "might" | "ward" | "lore")
                 if self.level <= self.bells as i32 && self.level < 20 =>
@@ -1401,7 +1401,7 @@ impl Game {
                 let need = self.hunt_goal();
                 if self.hero.hunts < need {
                     return format!(
-                        "Hunt {} more wanderers. Wait at a dungeon stair to draw them out.",
+                        "Hunt {} more foes! Wait at a stair to draw them out.",
                         need - self.hero.hunts
                     );
                 }
@@ -1427,7 +1427,7 @@ impl Game {
                 }
                 self.restore();
                 format!(
-                    "Level {} {}! Unlocked: {} — {}",
+                    "Huzzah! Level {} {}! Got {} — {}",
                     self.level,
                     self.hero.path.name(),
                     unlocked.name(),
@@ -1439,11 +1439,11 @@ impl Game {
             ("Lift", _) if cmd.starts_with("floor ") => {
                 let dest = cmd[6..].parse::<usize>().unwrap_or(0);
                 if (d > 0 && dest != d + 1) || dest == 0 || dest > (self.bells + 1).min(20) {
-                    return text("The lift cannot reach that floor.");
+                    return text("Alas, the lift cannot reach that floor.");
                 }
                 self.arrive(dest);
                 if dest == 1 {
-                    text("Three steps east. At the rope, turn south. Seek the warden.")
+                    text("Three steps east. Turn south at the rope. Find the warden!")
                 } else {
                     self.hint()
                 }
@@ -1456,12 +1456,12 @@ impl Game {
                 self.casts.push(self.minutes);
                 self.silver += 4;
                 self.ignite();
-                format!("Fire Shaping frees four silver in the grate. {receipt}")
+                format!("Fire Shaping melts out 4 silver! {receipt}")
             }
             ("Hearth", "crank") => {
                 self.clock(60);
                 self.ignite();
-                text("One hour at the crank. The hearth flares and the ice retreats.")
+                text("One hour cranking! The hearth roars and ice backs off.")
             }
             ("Echo", "high" | "low") => {
                 self.floors[d].riddle = true;
@@ -1470,11 +1470,11 @@ impl Game {
                 if truth_auto || (cmd == "low") == LOCKS[d - 1].3 {
                     self.conviction = (self.conviction + 2).min(self.max_conviction() + 2);
                     self.bank += 12;
-                    text("The lock sings. Two Conviction and twelve banked silver.")
+                    text("Huzzah! The lock sings! (+2 Conviction, +12 banked silver)")
                 } else {
                     self.heading = (self.heading + 2) % 4;
                     self.fatigue = (self.fatigue + 1).min(4);
-                    text("You hear your own last breath. +1 fatigue. You turn away.")
+                    text("Brr! A cold hiss! (+1 Fatigue) Thou turnest away.")
                 }
             }
             ("Return", "recall") => {
@@ -1483,7 +1483,7 @@ impl Game {
                 let msg = self.ascend();
                 format!("Paid {cost} silver. {msg}")
             }
-            _ => text("That choice is unavailable."),
+            _ => text("Thou canst not pick that."),
         }
     }
 
@@ -1543,9 +1543,9 @@ impl Game {
                 if ok {
                     self.hero.danger = 0;
                     self.journey.omen = true;
-                    text("You melt into the frost shadows. Patrol pressure cleared; next foe flat-footed!")
+                    text("Thou fadest into shadow! Patrols clear; next foe is Flat-footed.")
                 } else {
-                    text("Your boots crunch on rime.")
+                    text("Crunch! Thy boots squeak on the ice.")
                 }
             }
             "search" if self.depth > 0 => {
@@ -1584,9 +1584,9 @@ impl Game {
                     format!("Search/Disable {bonus:+}"),
                 ));
                 if ok {
-                    format!("Sharp eyes! Nearby passages mapped and {disarmed} glass-stair traps disarmed.")
+                    format!("Sharp eyes! Halls mapped and {disarmed} traps disarmed.")
                 } else {
-                    text("Only cold stone and drifting rime.")
+                    text("Naught but cold stone and frost.")
                 }
             }
             _ if cmd.starts_with("visit ") && cmd.len() == 7 => {
@@ -1616,7 +1616,7 @@ impl Game {
                     self.journey.guard = true;
                     self.heat = (self.heat + 20).min(100);
                     self.clock(10);
-                    text("Warrior's Brace: steels thy guard (+5 next defense) and warms thy blood (+20 heat).")
+                    text("Warrior's Brace! (+5 next Defense, +20 warmth)")
                 }
                 Role::Expert => {
                     // Expert Scout/Stealth — clears patrol pressure & disarms nearby traps!
@@ -1647,9 +1647,9 @@ impl Game {
                                 }
                             }
                         }
-                        text("You scout the shadows ahead: nearby halls mapped and next foe caught flat-footed!")
+                        text("Thou sneakest ahead. Halls mapped! Next foe is Flat-footed.")
                     } else {
-                        text("Loose gravel betrays thy step.")
+                        text("Crunch! Loose gravel gives thee away.")
                     }
                 }
             },
@@ -1668,15 +1668,15 @@ impl Game {
                         med,
                         15,
                         true,
-                        "Expert dressing (2 steps healed)",
+                        "Great bandage! (2 healed)",
                         format!("Medicine {med:+}"),
                     ));
-                    format!("Skilled Medicine binds two injuries ({}).", self.health.label())
+                    format!("Fine Medicine! Healed two wounds ({}).", self.health.label())
                 } else {
-                    format!("You bind the worst injury ({}).", self.health.label())
+                    format!("Thou bindest thy worst wound ({}).", self.health.label())
                 }
             }
-            "heal" => text("No injury to bind or out of bandages."),
+            "heal" => text("No wounds to bind, or out of bandages."),
             _ => self.hint(),
         }
     }
@@ -1752,6 +1752,7 @@ impl Game {
             "attack": self.attack(),
             "defense": self.defence(),
             "tough": self.tough(),
+            "fatigue_name": crate::rules::fatigue_label(self.fatigue),
             "power": self.power_cost(),
             "chill": self.chill(),
             "msg": msg,
@@ -1864,7 +1865,7 @@ fn main() -> io::Result<()> {
                         g.level,
                         g.bells
                     ),
-                    None if slot(i).0.exists() => text("Unreadable save"),
+                    None if slot(i).0.exists() => text("Broken save"),
                     None => String::new(),
                 })
                 .collect();
@@ -1945,7 +1946,7 @@ fn main() -> io::Result<()> {
                         {
                             g.journey.last_result.clone()
                         }
-                        _ => text("Old command ignored. Thy position is current."),
+                        _ => text("Old order skipped. Thou art up to date."),
                     }
                 } else {
                     g.apply(cmd)
@@ -1957,7 +1958,7 @@ fn main() -> io::Result<()> {
                         return g.journey.last_result.clone();
                     }
                     if g.foe.is_some() {
-                        text("The fight resumes.")
+                        text("Back to the fight!")
                     } else {
                         g.hint()
                     }
@@ -1969,7 +1970,7 @@ fn main() -> io::Result<()> {
                 }
                 view
             } else {
-                json!({"error": "Could not read this character."})
+                json!({"error": "Could not load this hero."})
             }
         };
         writeln!(out, "{answer}")?;

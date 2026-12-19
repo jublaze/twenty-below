@@ -649,7 +649,7 @@ fn true20_conviction_core_abilities_and_rewind() {
     rw.apply("conviction rewind");
     assert_eq!(rw.conviction, 0);
     let denied = rw.apply("conviction rewind");
-    assert!(denied.contains("Insufficient"));
+    assert!(denied.contains("Not enough"));
 }
 
 #[test]
@@ -906,4 +906,48 @@ fn three_zero_consumables_boss_phases_ironbell_and_audit_report() {
     assert!(md.contains("Perform"));
     assert!(md.contains("Psychic Blast"));
     assert!(md.contains("Vehicular Combat"));
+}
+
+#[test]
+fn true20_revised_compliance_fixes() {
+    // 1. Expert Reputation matches T20.01 (+1 at Lv 1, +2 at Lv 4), Warrior starts +0
+    let mut thief = Game::new_path("Pip".into(), PathId::Thief, 2, 1);
+    assert_eq!(thief.reputation(), 1);
+    thief.level = 4;
+    assert_eq!(thief.reputation(), 2);
+    let fighter = Game::new_path("Bran".into(), PathId::Fighter, 0, 1);
+    assert_eq!(fighter.reputation(), 0);
+
+    // 2. Lethal Toughness Collateral Damage (T20.06): Hurt also inflicts Bruised; no double-penalty
+    let mut dmg = rules::Damage::default();
+    dmg.save_detailed(14, 0, 0, true); // lethal miss 1 -> Hurt 1 + collateral Bruised 1
+    assert_eq!((dmg.hurt, dmg.bruised), (1, 1));
+    assert_eq!(dmg.toughness_penalty(true), 1);
+    assert_eq!(dmg.toughness_penalty(false), 1);
+
+    // 3. Mixed-Role Power Rank & Save DC use Adept level only (T20.04 & T20FP.13/16)
+    let mut pal = Game::new_path("Alden".into(), PathId::BellKnight, 0, 2);
+    pal.level = 5; // Warrior 4 / Adept 1, WIS +2
+    assert_eq!(powers::effective_power_rank_for_path(PathId::BellKnight, 5), 4);
+    assert_eq!(pal.power_save_dc(), 13); // 10 + ceil(1/2) + 2 WIS = 13 (exact T20FP.16!)
+    pal.level = 7; // Warrior 6 / Adept 1 -> still Power Rank 4, Save DC 13!
+    assert_eq!(powers::effective_power_rank_for_path(PathId::BellKnight, 7), 4);
+    assert_eq!(pal.power_save_dc(), 13);
+
+    let mut bard = Game::new_path("Lyra".into(), PathId::Bard, 0, 3);
+    bard.level = 3; // Expert 2 / Adept 1, CHA +3
+    assert_eq!(powers::effective_power_rank_for_path(PathId::Bard, 3), 4);
+    assert_eq!(bard.power_save_dc(), 14); // 10 + ceil(1/2) + 3 CHA = 14 (exact T20FP.13!)
+
+    // 4. Weapon Critical Tables (T20.05): Thief dagger 19-20/+3, Barbarian axe & Ranger bow 20/+4
+    assert_eq!((PathId::Thief.base_crit_threat(), PathId::Thief.base_crit_bonus()), (19, 3));
+    assert_eq!((PathId::Barbarian.base_crit_threat(), PathId::Barbarian.base_crit_bonus()), (20, 4));
+    assert_eq!((PathId::Ranger.base_crit_threat(), PathId::Ranger.base_crit_bonus()), (20, 4));
+
+    // 5. Fatigue condition track names (T20.06)
+    assert_eq!(rules::fatigue_label(0), "Fresh");
+    assert_eq!(rules::fatigue_label(1), "Winded");
+    assert_eq!(rules::fatigue_label(2), "Fatigued");
+    assert_eq!(rules::fatigue_label(3), "Exhausted");
+    assert_eq!(rules::fatigue_label(4), "Unconscious");
 }

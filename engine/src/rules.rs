@@ -181,12 +181,12 @@ impl Damage {
         }
     }
 
-    /// Cumulative Toughness penalty from accumulated injuries (Core Ch. 6).
+        /// Cumulative Toughness penalty from accumulated injuries (Core Ch. 6).
     pub fn toughness_penalty(&self, lethal: bool) -> i32 {
         if lethal {
             self.hurt + self.wounds
         } else {
-            self.bruised + self.hurt + self.wounds
+            self.bruised + self.wounds
         }
     }
 
@@ -217,8 +217,10 @@ impl Damage {
         let outcome = if miss <= 0 {
             "Saved".to_owned()
         } else if lethal {
+            // True20 Revised Ch. 6 Collateral Damage: lethal hits also mark the matching nonlethal step.
             if miss >= 15 || (miss >= 10 && self.disabled) {
                 self.dying = true;
+                self.unconscious = true;
                 self.stabilized = false;
             } else if miss >= 10 {
                 self.disabled = true;
@@ -226,8 +228,10 @@ impl Damage {
             } else if miss >= 5 {
                 self.wounds += 1;
                 self.stunned = true;
+                self.dazed = true;
             } else {
                 self.hurt += 1;
+                self.bruised += 1;
             }
             self.label()
         } else {
@@ -301,6 +305,17 @@ pub fn hits(face: i32, attack: i32, defense: i32) -> bool {
     face == 20 || (face != 1 && face + attack >= defense)
 }
 
+/// Official True20 Revised Fatigue track names (Core Ch. 6: Winded / Fatigued / Exhausted / Unconscious).
+pub fn fatigue_label(level: i32) -> &'static str {
+    match level {
+        ..=0 => "Fresh",
+        1 => "Winded",
+        2 => "Fatigued",
+        3 => "Exhausted",
+        _ => "Unconscious",
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TraitKind {
@@ -327,10 +342,10 @@ impl TraitKind {
             TraitKind::Gnaw => "Gnaw",
             TraitKind::Dread => "Dread",
             TraitKind::Crush => "Crushing Blow",
-            TraitKind::RegenFireHalted => "Regrowth (halted by fire)",
+            TraitKind::RegenFireHalted => "Regrowth (fire stops it)",
             TraitKind::FrostBreath => "Frostfire Breath (Reflex)",
             TraitKind::Paralysis => "Ghoul Paralysis (Fortitude)",
-            TraitKind::Poison => "Venomous Bite (Fortitude)",
+            TraitKind::Poison => "Venom Bite (Fortitude)",
             TraitKind::Fascinate => "Captivating Song (Will)",
             TraitKind::VampireGaze => "Dominating Gaze (Will)",
             TraitKind::UncannyDodge => "Uncanny Dodge",
@@ -376,7 +391,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Unfriendly,
         primary_trait: TraitKind::Cutpurse,
-        lore_note: "Small tunnel warrior with quick spearwork and a sharp eye for loose silver.",
+        lore_note: "Tiny tunnel spearman. Watch thy purse!",
     },
     // 1: Goblin (Core Ch. 8 — Small Warrior 1)
     SpeciesSpec {
@@ -393,7 +408,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Unfriendly,
         primary_trait: TraitKind::Cutpurse,
-        lore_note: "Greedy raider of the upper Bellworks; easily rattled by bold threats or shiny coin.",
+        lore_note: "Greedy Bellworks raider. Easily scared or bribed with coin.",
     },
     // 2: Orc (Core Ch. 8 — Warrior 1)
     SpeciesSpec {
@@ -410,7 +425,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Crush,
-        lore_note: "Heavy-handed foundry guard favoring brutal two-handed swings.",
+        lore_note: "Big foundry brute. Swings very hard indeed.",
     },
     // 3: Dwarf (Bestiary — Dvegar delver Warrior 1)
     SpeciesSpec {
@@ -427,7 +442,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Unfriendly,
         primary_trait: TraitKind::Cutpurse,
-        lore_note: "Stubborn delver of the old mint; respects honest craft and plain speech.",
+        lore_note: "Stubborn old-mint delver. Respects good craft and honest talk.",
     },
     // 4: Harpy (Core Ch. 8 — Monstrous Humanoid 7, Captivating Song)
     SpeciesSpec {
@@ -444,7 +459,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Fascinate,
-        lore_note: "Perches among frozen belfries; its song saps resolve unless resisted by Will.",
+        lore_note: "Perches in cold bell-towers. Its song tests thy Will!",
     },
     // 5: Cave troll (Bestiary — Giant Humanoid 6, fire halts recovery)
     SpeciesSpec {
@@ -461,7 +476,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: false,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::RegenFireHalted,
-        lore_note: "Towering cistern brute whose thick hide knits unless scorched by fire.",
+        lore_note: "Huge brute whose hide heals right back. Use fire!",
     },
     // 6: Bugbear (Bestiary — Humanoid 3)
     SpeciesSpec {
@@ -478,7 +493,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Crush,
-        lore_note: "Silent stalker of flooded arches; strikes hard from shadow.",
+        lore_note: "Sneaks in wet shadows and hits like a falling rock.",
     },
     // 7: Double (Mirror-born Warrior — Doppelganger inspired)
     SpeciesSpec {
@@ -495,7 +510,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Unfriendly,
         primary_trait: TraitKind::Dread,
-        lore_note: "Wears your reflection and knows your habits; Sense Motive exposes its tells.",
+        lore_note: "It wears thy face! Verily, Sense Motive spots the fake.",
     },
     // 8: Ghoul (Bestiary — Undead 2, Paralysis)
     SpeciesSpec {
@@ -512,7 +527,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Paralysis,
-        lore_note: "Grave prowler whose frost-numbed claws carry a paralyzing chill (Fortitude).",
+        lore_note: "Grave prowler with freezing claws that lock thee stiff (Fortitude).",
     },
     // 9: Minotaur (Bestiary — Large Monstrous Humanoid 6, Uncanny Dodge)
     SpeciesSpec {
@@ -529,7 +544,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::UncannyDodge,
-        lore_note: "Maze guardian that is never caught flat-footed and charges with crushing force.",
+        lore_note: "Big bull-guard. Never Flat-footed, and it loves to charge.",
     },
     // 10: Ogre (Core Ch. 8 — Large Humanoid 5)
     SpeciesSpec {
@@ -546,7 +561,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Unfriendly,
         primary_trait: TraitKind::Crush,
-        lore_note: "Hulking club-bearer; slow-witted enough to Bluff or bribe past.",
+        lore_note: "Huge club, tiny brain. Easy to Bluff or bribe.",
     },
     // 11: Frost giant (Bestiary — Large Giant 14)
     SpeciesSpec {
@@ -563,7 +578,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Crush,
-        lore_note: "Ancient cold-born reaver swinging a great-axe forged in glacial ice.",
+        lore_note: "Giant ice warrior with a giant ice axe. Alas.",
     },
     // 12: Vampire (Core Ch. 8 — Undead template over Warrior, Dominating Gaze)
     SpeciesSpec {
@@ -580,7 +595,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Unfriendly,
         primary_trait: TraitKind::VampireGaze,
-        lore_note: "Aristocratic undying warden; Light Shaping sears it, and it loves a bargain.",
+        lore_note: "Fancy undead lord. Light Shaping burns it; it loves a deal.",
     },
     // 13: Cinder fiend (Outsider 8)
     SpeciesSpec {
@@ -597,7 +612,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::FrostBreath,
-        lore_note: "Ash-wreathed outsider of the Quiet Forges that drinks warmth from the air.",
+        lore_note: "Ashy Quiet Forges fiend. Steals warmth right from the air.",
     },
     // 14: Ice dragon (Bestiary — Young Adult Dragon 15, Frost Breath)
     SpeciesSpec {
@@ -614,7 +629,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::FrostBreath,
-        lore_note: "Crystalline guardian of the deep vaults; its frostfire breath demands Reflex.",
+        lore_note: "Crystal beast of the deep. Duck its frostfire breath (Reflex)!",
     },
     // 15: Crypt rat (Bestiary — Small Animal 1)
     SpeciesSpec {
@@ -631,7 +646,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: false,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Gnaw,
-        lore_note: "Quick tunnel scavenger that chews through rations if left unguarded.",
+        lore_note: "Fast tunnel rat. Eats thy rations if thou lettest it.",
     },
     // 16: Rime wolf (Bestiary — Animal 2)
     SpeciesSpec {
@@ -648,7 +663,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: false,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Crush,
-        lore_note: "Pale frost-hound that lunges for the throat on every third round.",
+        lore_note: "Pale frost-hound. Lunges hard every third round.",
     },
     // 17: Bell skeleton (Bestiary — Undead 1)
     SpeciesSpec {
@@ -665,7 +680,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: false,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Dread,
-        lore_note: "Clattering bones hung with cracked bronze clappers; immune to mind tricks.",
+        lore_note: "Rattling bones hung with bells. No brain for mind tricks!",
     },
     // 18: Glass spider (Bestiary — Small Vermin 1, Venom)
     SpeciesSpec {
@@ -682,7 +697,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: false,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Poison,
-        lore_note: "Translucent spinner whose venomous fangs test Fortitude.",
+        lore_note: "See-through spider. Its poison bite tests thy Fortitude.",
     },
     // 19: Alley Cutpurse (Hearthcross Urban — Expert 1)
     SpeciesSpec {
@@ -699,7 +714,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Unfriendly,
         primary_trait: TraitKind::UrbanMugger,
-        lore_note: "Desperate Hearthcross pickpocket lurking in unlit alleys after dusk.",
+        lore_note: "Dark-alley pickpocket in Hearthcross. Guard thy silver!",
     },
     // 20: Street Footpad (Hearthcross Urban — Warrior 2)
     SpeciesSpec {
@@ -716,7 +731,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::UrbanMugger,
-        lore_note: "Cudgel-swinging bruiser who shakes down travelers near the Frozen Canal.",
+        lore_note: "Club-waving thug by the Frozen Canal. Wants thy coin.",
     },
     // 21: Night Watchman (Hearthcross Urban — Warrior 3)
     SpeciesSpec {
@@ -733,7 +748,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Indifferent,
         primary_trait: TraitKind::WatchGuard,
-        lore_note: "Lantern-bearing town guard enforcing curfew; prefers nonlethal subdual.",
+        lore_note: "Town night guard. Knocks thee out rather than slaying thee.",
     },
     // 22: Frost Cultist (Hearthcross Urban / Deep — Adept 3)
     SpeciesSpec {
@@ -750,7 +765,7 @@ pub const SPECIES: [SpeciesSpec; 23] = [
         intelligent: true,
         default_attitude: Attitude::Hostile,
         primary_trait: TraitKind::Dread,
-        lore_note: "Whisperer who believes the twenty bells should never stop ringing.",
+        lore_note: "Creepy whisperer who wants the twenty bells ringing forever. Fie!",
     },
 ];
 

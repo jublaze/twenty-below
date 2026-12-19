@@ -36,23 +36,23 @@ const ATTRS=["Strength","Dexterity","Constitution","Intelligence","Wisdom","Char
 const PATH_LIST=["fighter","defender","barbarian","bell_knight","ranger","wizard","cleric","psion","bard","thief","assassin"]
 const PATH_NAMES=["Fighter","Defender","Frost-Reaver","Bell-Knight","Frost-Strider","Wizard","Cleric","Mind-Seer","Bell-Skald","Thief","Assassin"]
 const PATH_DESC={
-	"fighter":"Warrior • Blades, Cleave, Power Attack & Determination",
-	"defender":"Warrior • Heavy armor, counterattacks & Indomitable",
-	"barbarian":"Warrior (Barbarian) • Greataxe Rage, Endurance & Great Cleave",
-	"bell_knight":"Warrior/Adept (Paladin) • Smite Opponent, Cure & Bell-Vows",
-	"ranger":"Warrior/Adept (Ranger) • Longbow precision, Wild Empathy & Ranged Pin",
-	"wizard":"Adept (INT) • AoE Fire/Cold Shaping, Elemental Blast & The Talent",
-	"cleric":"Adept (WIS) • Cure, Ward, Truth-Reading & town diplomacy",
-	"psion":"Adept (CHA, Psion) • Psychic Blast AoE, Canny Dodge & Dominate",
-	"bard":"Expert/Adept (Bard) • Battle-Lute Inspire, Fascinate & Perform",
+	"fighter":"Warrior • Swords, Cleave, Power Attack & Determination",
+	"defender":"Warrior • Heavy armor, counter-hits & Indomitable",
+	"barbarian":"Warrior (Barbarian) • Axe Rage, Endurance & Great Cleave",
+	"bell_knight":"Warrior/Adept (Paladin) • Smite Opponent, Cure & Vows",
+	"ranger":"Warrior/Adept (Ranger) • Longbow, Wild Empathy & Ranged Pin",
+	"wizard":"Adept (INT) • Fire/Cold Shaping, Elemental Blast & The Talent",
+	"cleric":"Adept (WIS) • Cure, Ward, Truth-Reading & kind words",
+	"psion":"Adept (CHA, Psion) • Psychic Blast, Canny Dodge & Dominate",
+	"bard":"Expert/Adept (Bard) • Lute Inspire, Fascinate & Perform",
 	"thief":"Expert • Traps, locks, Stealth, Diplomacy & Expertise",
 	"assassin":"Expert • Sneak Attack, Assessment, Intimidate & Expertise"
 }
 const BG_NAMES=["Human","Haffin (Small)","Dvegar","Alfar","Gnodar (Small)","Orig'kar"]
 const VIRTUE_NAMES=["Chastity","Temperance","Charity","Diligence","Patience","Kindness","Humility"]
 const VICE_NAMES=["Lust","Gluttony","Greed","Sloth","Wrath","Envy","Pride"]
-const START_FEATS=["Dodge Focus  •  +1 defense","Wealthy  •  +4 Wealth","Great Fortitude  •  +2 Fortitude","Iron Will  •  +2 Will","Lightning Reflexes  •  +2 Reflex","Connected  •  +2 Town Diplomacy"]
-const START_SKILLS=["Survival  •  cold","Search  •  traps","Sense Motive  •  ambushes","Diplomacy  •  parley","Medicine  •  healing","Stealth  •  ambush"]
+const START_FEATS=["Dodge Focus  •  +1 Defense","Wealthy  •  +4 Wealth","Great Fortitude  •  +2 Fortitude","Iron Will  •  +2 Will","Lightning Reflexes  •  +2 Reflex","Connected  •  +2 Town Diplomacy"]
+const START_SKILLS=["Survival  •  stay warm","Search  •  find traps","Sense Motive  •  spot tricks","Diplomacy  •  kind words","Medicine  •  heal","Stealth  •  sneak"]
 
 func preset():
 	var spreads:Dictionary={
@@ -88,7 +88,7 @@ func origins():
 		grid.position.x+=524
 		grid.size.x-=524
 		grid.add_theme_constant_override("v_separation",4)
-		var use_for:=["Melee damage & Climb","Aim, Defense, Stealth & Reflex","Toughness & Fortitude","Skills & Wizard powers","Will, Notice & Cleric powers","Diplomacy, Bluff & Wealth"]
+		var use_for:=["Hit harder & Climb","Aim, Defense, Stealth & Reflex","Toughness & Fortitude","Skills & Wizard powers","Will, Notice & Cleric powers","Diplomacy, Bluff & Wealth"]
 		for j in 6:
 			var y:=233+49*j
 			label(ATTRS[j],Vector2(menu_x,y),138,19,PALE)
@@ -96,15 +96,15 @@ func origins():
 			label(use_for[j],Vector2(menu_x+194,y),307,18,PALE)
 			option("−","take"+str(j))
 			option("+","add"+str(j))
-		label("Each score can reach +5. Background: "+stats.background_traits,Vector2(menu_x,530),514,15,GOLD)
-		label("Or try the "+role+" spread and adjust to taste.",Vector2(menu_x,574),517,17,PALE)
+		label("Max +5 each. "+stats.background_traits,Vector2(menu_x,530),514,15,GOLD)
+		label("Or use the "+role+" pick and tweak it.",Vector2(menu_x,574),517,17,PALE)
 		option("Reset","zero")
-		option(role+" spread","preset")
+		option(role+" pick","preset")
 		option("Back","backui")
 		option("Next   ›" if points_left()==0 else "%d left"%points_left(),"done",points_left()==0)
 		key_buttons[-1].disabled=points_left()!=0
 	elif overlay=="Gifts":
-		sheet("III     Gifts, Nature & Training",line+"\n"+money,false,244)
+		sheet("III     Thy Gifts & Nature",line+"\n"+money,false,244)
 		label("B O N U S    F E A T",Vector2(menu_x,206),390,15,GOLD)
 		label("S K I L L    &    N A T U R E",Vector2(menu_x+434,206),390,15,GOLD)
 		for j in 6:
@@ -112,17 +112,17 @@ func origins():
 			if j<4:option(("✓   " if j==birth_skill else "")+START_SKILLS[j],"study"+str(j),j==birth_skill)
 			elif j==4:option("Virtue: "+VIRTUE_NAMES[virtue_idx]+"   ›","next_virtue")
 			else:option("Vice: "+VICE_NAMES[vice_idx]+"   ›","next_vice")
-		option("Back to abilities","backui")
-		option("Review thy hero   ›","review",true)
+		option("Back","backui")
+		option("See thy hero   ›","review",true)
 	else:
-		sheet("IV     "+(nickname.strip_edges() if nickname.strip_edges() else "Adventurer")+"     /     "+stats.background+" "+role,line+"\n"+money,false,533)
+		sheet("IV     "+(nickname.strip_edges() if nickname.strip_edges() else "Hero")+"     /     "+stats.background+" "+role,line+"\n"+money,false,533)
 		for j in 6:
 			label(ATTRS[j]+"   %+d"%stats.abilities[j],Vector2(menu_x+284*(j%3),228+44*floori(j/3.0)),278,21,GOLD)
 		label("Nature: %s / %s    •    Core: %s"%[stats.virtue,stats.vice,stats.core_ability],Vector2(menu_x,326),menu_width,19,COOL)
 		label(START_FEATS[birth_feat]+"      /      "+START_SKILLS[birth_skill],Vector2(menu_x,368),menu_width,18,PALE)
 		label("   •   ".join(stats.role_feats),Vector2(menu_x,412),menu_width,17,PALE)
-		label("Starts with %s, clothes, and 12 silver."%stats.gear[0].name,Vector2(menu_x,458),menu_width,19,GOLD)
-		option("Back to gifts","backui")
+		label("Starts with %s, clothes & 12 silver."%stats.gear[0].name,Vector2(menu_x,458),menu_width,19,GOLD)
+		option("Back","backui")
 		option("Replace save?" if saves[slot-1] else "Enter Hearthcross","begin",true)
 
 var npc_portrait: SubViewport
@@ -1081,7 +1081,7 @@ func sync_ui():
 	elif overlay=="Ledger":
 		ledger()
 	elif overlay=="Pip":
-		small_scene("Pip, still employed","Thou didst save my neck. I would bow, but I am giving it the day off.")
+		small_scene("Pip, still employed","Thou didst save my neck! I would bow, but it hath the day off.")
 		option("Wise indeed","backui")
 	elif overlay=="Spring":
 		spring_choice()
@@ -1093,22 +1093,22 @@ func sync_ui():
 		small_scene("Hal, town crier","South to the well. Down to the rope. Right to the beast.\n\nIf ye meet my hat, tell it I miss it.")
 		option("Fare thee well","backui")
 	elif overlay=="Roster":
-		sheet("Twenty Below","Twenty bells fell down the well.\nOne hero. A very long rope. What could go wrong?",true,254,1)
+		sheet("Twenty Below","Twenty bells fell down the well.\nOne hero. One long rope. Verily, what could go wrong?",true,254,1)
 		for i in 3:
-			option(saves[i] if saves[i] else "New adventurer   /   Slot "+str(i+1),"slot"+str(i),saves[i]!="")
-		option("Controls and settings","help")
+			option(saves[i] if saves[i] else "New hero   /   Slot "+str(i+1),"slot"+str(i),saves[i]!="")
+		option("Guide & settings","help")
 		option("Flee to Windows","quit")
 	elif overlay=="Replace":
-		sheet("Character "+str(slot),saves[slot-1],true,233,1)
+		sheet("Hero "+str(slot),saves[slot-1],true,233,1)
 		if saves[slot-1]!="Unreadable save":
 			option("Continue","load "+str(slot),true)
-		option("Create a replacement","create")
+		option("Make new hero","create")
 		option("Back","roster")
 	elif overlay=="Create":
-		sheet("I     Choose thy True20 Path","Race: %s  •  11 True20 Role-Paths across Warrior, Adept & Expert."%BG_NAMES[bg_idx],true,276,3)
+		sheet("I     Pick thy Path","Race: %s  •  11 True20 Paths: Warrior, Adept & Expert."%BG_NAMES[bg_idx],true,276,3)
 		edit=LineEdit.new()
 		edit.max_length=16
-		edit.placeholder_text="Adventurer name"
+		edit.placeholder_text="Thy name"
 		edit.position=Vector2(menu_x,214)
 		edit.size=Vector2(menu_width,44)
 		edit.add_theme_font_size_override("font_size",20)
@@ -1123,15 +1123,15 @@ func sync_ui():
 		option("Ironbell: "+("ON" if ironbell_mode else "OFF"),"toggle_ironbell",ironbell_mode)
 		option("Race: "+BG_NAMES[bg_idx]+" ›","nextbg")
 		option("Next look ›","nextlook")
-		option("Assign abilities ›","origins",true)
+		option("Abilities ›","origins",true)
 		option("Back","roster")
 		label(PATH_DESC.get(path_id,""),Vector2(menu_x,578),menu_width,15,GOLD)
 	elif overlay=="Confirm":
-		sheet("Replace this adventurer?",saves[slot-1]+"\nThe old journey will be lost.",true,263)
+		sheet("Erase this hero?",saves[slot-1]+"\nAlas, this tale will be lost.",true,263)
 		option("Keep save","roster")
-		option("Replace permanently","start")
+		option("Erase & replace","start")
 	elif overlay=="Mixer":
-		sheet("The minstrels’ gallery","Music    %d%%      /      Effects    %d%%\n\n%s"%[ensemble.music_volume,ensemble.effects_volume,"The hall is muted." if quiet else "Test thy mix with a handful of silver."],false,302)
+		sheet("The Minstrels’ Hall","Music    %d%%      /      Effects    %d%%\n\n%s"%[ensemble.music_volume,ensemble.effects_volume,"All sound is muted." if quiet else "Clink some silver to test thy sound."],false,302)
 		option("Music  −","less_music")
 		option("Music  +","more_music")
 		option("Effects  −","less_fx")
@@ -1140,19 +1140,19 @@ func sync_ui():
 		option("Test coins","hear")
 		option("Back","backui")
 	elif overlay=="Help":
-		sheet("Ye Olde Field Guide","Move   W A S D, arrows or 8 4 2 6.    Use   E, Enter, 5.    Map   Tab.\nClick the sides to turn, high to step, low to back up. Click a place to use it.\n\nFight   1–5.    Flee   3 or 7.    Hero   I.    Bandage   H.    Motion   M.\nD-pad to move. A picks. B goes back. X maps. Y shows thy hero.\n\nF uses thy talent. Look with L. Wait with V. Read thy notes with J.\nFell the warden, take the bell and return to the shrine.\nThy deeds are saved as thou goest.",false,467)
-		option("Use smooth motion" if quick else "Use instant motion","motion")
+		sheet("Ye Olde Field Guide","Move: WASD, Arrows, or 8 4 2 6.  Use: E, Enter, 5.  Map: Tab.\nClick sides to turn, top to step, bottom to back up.\n\nFight: 1–5.  Flee: 3 or 7.  Hero: I.  Bandage: H.  Motion: M.\nPad: D-pad moves, A picks, B backs out, X maps, Y shows hero.\n\nTalent: F.  Look: L.  Wait: V.  Notes: J.\nBeat the warden, grab the bell, go to the Shrine. Auto-saved!",false,467)
+		option("Smooth steps" if quick else "Instant steps","motion")
 		option("Music & sound","mixer")
-		option("Standard print" if large else "Larger print","scale")
-		option("Hide sound cues" if subtitles else "Show sound cues","captions")
-		option("Extra key bindings","keys")
+		option("Normal print" if large else "Big print","scale")
+		option("Hide cues" if subtitles else "Show cues","captions")
+		option("Extra keys","keys")
 		option("Back","backui",true)
 	elif overlay=="Pause":
 		sheet("By the light of the well","Slot %d    /    %s    /    %s"%[slot,state.name,date_text()])
 		option("Resume","backui",true)
-		option("Controls and settings","help")
-		option("Character selection","roster")
-		option("Quit to Windows","quit")
+		option("Guide & settings","help")
+		option("Pick hero","roster")
+		option("Flee to Windows","quit")
 	elif overlay=="Depths":
 		depths()
 	elif overlay=="Map":
@@ -1332,7 +1332,7 @@ func write_prefs():
 	prefs.save("user://settings.cfg")
 
 func draw_bindings():
-	sheet("Ye Olde Keys","Choose an action, then press a spare letter. Esc cancels. The original keys still work." if rebinding=="" else "Press a key for "+CUSTOM[rebinding]+". Esc cancels.",false,232)
+	sheet("Ye Olde Keys","Pick a move, then press a spare letter. Esc cancels. Old keys still work." if rebinding=="" else "Press a key for "+CUSTOM[rebinding]+". Esc cancels.",false,232)
 	for key in CUSTOM:
 		var bound:int=bindings.find_key(key) if key in bindings.values() else 0
 		option(CUSTOM[key]+"     "+(OS.get_keycode_string(bound) if bound else "—"),"bind "+key)
@@ -1371,7 +1371,7 @@ func hud():
 		compass.caption="?" if state.journey.lost else ["N","E","S","W"][int(state.heading)]
 		tag_label(place,Vector2(390,65),500,19,LIGHT,true)
 		var context:String=VERB.get(state.tile,"")
-		if state.tile=="S" and state.depth>0:context="Use the stair"
+		if state.tile=="S" and state.depth>0:context="Use stair"
 		if state.tile=="O" and state.hero.finds[int(state.depth)]:context=""
 		if state.tile=="B" and state.bells>=state.depth or state.tile=="F" and state.floor.drank or (state.depth>0 and state.tile=="V" and state.floor.cache) or state.tile=="D" and state.floor.riddle:context=""
 		aim(0,108,315,484,"left",48,329)
@@ -1383,7 +1383,7 @@ func hud():
 			art("frame",506,630,268,61)
 			var hint:String={"pad":"5","controller":"A","mouse":"◆"}.get(input_style,"E")
 			tag_label(hint+"     "+context,Vector2(509,642),262,20,LIGHT,true)
-			touch(Vector2(506,630),Vector2(268,61),"use","Interact")
+			touch(Vector2(506,630),Vector2(268,61),"use","Use")
 		var recent_rolls:Array=state.sheet.get("rolls",[])
 		if not recent_rolls.is_empty():
 			var lr:Dictionary=recent_rolls[0]
@@ -1391,7 +1391,7 @@ func hud():
 			if show_roll_detail and lr.get("breakdown","")!="":
 				rtxt+="  [%s]"%lr.breakdown
 			tag_label(rtxt,Vector2(305,598),670,14,Color("9ce2be") if lr.success else Color("ffb089"),true)
-			touch(Vector2(340,594),Vector2(600,26),"toggle_roll_detail","Click to toggle True20 roll modifier breakdown",true)
+			touch(Vector2(340,594),Vector2(600,26),"toggle_roll_detail","Click to show or hide roll math",true)
 		if minimap_on and not state.journey.lost:
 			draw_minimap()
 		if state.depth>0:
@@ -1416,7 +1416,7 @@ func hud():
 			var x:=24+i*86
 			art(item,x,663,28,28,Color("ee8254") if i==0 else GOLD)
 			tag_label(str(int(state[item])),Vector2(x+33,658),58,18,Color("ff9464") if (i==0 and state.heat<=20) or (i in [1,2] and state[item]==0) else LIGHT)
-		touch(Vector2(15,646),Vector2(338,58),"journal","Warmth, rations, water, silver")
+		touch(Vector2(15,646),Vector2(338,58),"journal","Warmth, food, water, silver")
 	else:
 		duel_hud()
 	if not state.foe:
@@ -1442,7 +1442,7 @@ func draw_minimap():
 	var oy:int=86
 	panel(Vector2(ox,oy),Vector2(bw,bh),Color("09141fcc"))
 	label("M I N I M A P   [N]",Vector2(ox+6,oy+1),bw-12,11,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	touch(Vector2(ox,oy),Vector2(bw,bh),"toggle_minimap","Toggle corner minimap [N]",true)
+	touch(Vector2(ox,oy),Vector2(bw,bh),"toggle_minimap","Hide/show minimap [N]",true)
 	for y in h:
 		for x in w:
 			if state.depth>0 and not state.floor.seen.has([float(x),float(y)]):continue
@@ -1472,10 +1472,10 @@ func duel_hud():
 		var scol:Color=Color("7df2b8") if surp=="hero" else (Color("ff8468") if surp=="foe" else COOL)
 		tag_label("⚔  "+String(init_info.note),Vector2(260,80),760,15,scol,true)
 	elif int(state.foe.rounds)%3==2:
-		var threats:=["Cutpurse","Cutpurse","Crush","Cutpurse","Captivating Song","Regrowth (Fire stops)","Crush","Dread","Paralysis","Uncanny Crush","Crush","Crush","Dominating Gaze","Frostfire","Frost Breath","Gnaw","Crush","Dread","Venom","Alley Ambush","Alley Ambush","Watch Halt","Dread"]
+		var threats:=["Cutpurse","Cutpurse","Crush","Cutpurse","Charm Song","Heals! (Use fire)","Crush","Dread","Paralyze","Big Crush","Crush","Crush","Mind Gaze","Frostfire","Frost Breath","Gnaw","Crush","Dread","Venom","Alley Ambush","Alley Ambush","Watch Halt","Dread"]
 		var kidx:int=clampi(int(state.foe.kind),0,threats.size()-1)
 		var warn:String="Crown-Bell Toll!" if (int(state.foe.kind)==0 and int(state.foe.level)==20) else threats[kidx]+"!"
-		tag_label("⚠  "+warn+"  Guard or counter!",Vector2(300,80),680,16,Color("ff9e68"),true)
+		tag_label("⚠  "+warn+"  Guard now!",Vector2(300,80),680,16,Color("ff9e68"),true)
 	tag_label(line,Vector2(240,46),800,16,GOLD,true)
 	art("rail",490,104,300,18)
 	var strain:int=int(state.sheet.get("strain",0))
@@ -1498,13 +1498,13 @@ func duel_hud():
 		if show_roll_detail and lr.get("breakdown","")!="":
 			rtxt+="  [%s]"%lr.breakdown
 		tag_label(rtxt,Vector2(180,524),920,14,Color("9ce2be") if lr.success else Color("ffb089"),true)
-		touch(Vector2(260,520),Vector2(760,24),"toggle_roll_detail","Click to toggle roll modifier breakdown",true)
+		touch(Vector2(260,520),Vector2(760,24),"toggle_roll_detail","Click to show or hide roll math",true)
 	var quip:String=state.msg
 	if state.msg.begins_with("The warden") or state.msg.begins_with("Boots on") or state.msg.begins_with("An outcast") or state.msg.begins_with("Echoing"):
-		var quips:=["He hath sharp claws and a fine opinion of himself.","Thy purse has caught his eye.","His knuckles have met many a nose.","His beard is older than thy town.","She knows a song that makes teeth itch.","He grows back. Fire stops that.","He hath mistaken thee for lunch.","Thou lookest oddly familiar.","He sniffs. Thou smellest alive.","Mind the horns. Never flat-footed.","His left boot is a former inn.","Thou art roughly the size of his breakfast.","She begs thee to stay for a bite.","The fire here eats warmth.","Ye olde dragon. Ye tiny hero.","It smelleth thy lunch.","That howl needs no reply.","All bones. No manners.","Eight feet. Not a single boot.","'Half thy silver, delver!'","A cudgel swings out of the fog.","'Halt in the name of the Watch!'","'Let the twenty bells ring forever!'"]
+		var quips:=["He hath sharp claws and a fine opinion of himself.","Thy purse hath caught his eye.","His knuckles have met many a nose.","His beard is older than thy town.","She knows a song that makes teeth itch.","He grows back. Fire stops that.","He hath mistaken thee for lunch.","Thou lookest oddly familiar.","He sniffs. Thou smellest alive.","Mind the horns. Never Flat-footed.","His left boot is a former inn.","Thou art the size of his breakfast.","She begs thee to stay for a bite.","The fire here eats warmth.","Ye olde dragon. Ye tiny hero.","It smelleth thy lunch.","That howl needs no reply.","All bones. No manners.","Eight feet. Not a single boot.","'Half thy silver, delver!'","A big stick swings from the fog.","'Halt in the name of the Watch!'","'Let the twenty bells ring forever!'"]
 		quip=quips[clampi(int(state.foe.kind),0,quips.size()-1)]
 		if int(state.foe.kind)==0 and int(state.foe.level)==20:quip="The crowned little king bows. At last, a guest."
-	if state.msg.begins_with("You ") and state.msg.contains("/"):
+	if (state.msg.begins_with("Thou ") or state.msg.begins_with("You ")) and state.msg.contains("/"):
 		quip=state.msg.get_slice("/",0).strip_edges()
 		if state.msg.contains("Stunned"):quip+="    •    Stunned!"
 		elif state.msg.contains("Foe hits"):quip+="    •    A hit on thee!"
@@ -1534,33 +1534,33 @@ func duel_hud():
 		"assassin":"Feint / Hit"
 	}.get(state.sheet.get("path","fighter"),"Special")
 	var btns:Array=[
-		["Strike","attack","Standard True20 weapon strike."],
-		[path_move_name,"power","Signature role-path action."],
-		["Tactics / Belt","maneuvers","Tradeoffs, Class Moves, Powers & Alchemical Belt."],
-		["Guard","guard","Defend (+4/+6 Dodge) & block specials."],
-		["Conviction","conviction_menu","Role Core Ability, Improved Roll, Rewind & Recovery."],
-		["Parley","parley_menu","Diplomacy, Bluff, Intimidate, Bribe or Wild Empathy."],
-		["Target ›" if fc>1 else "Retreat","target_next" if fc>1 else "retreat","Switch front foe [Tab]." if fc>1 else "Disengage and step back from the duel."]
+		["Strike","attack","Hit the foe with thy weapon."],
+		[path_move_name,"power","Thy path's special move."],
+		["Tactics / Belt","maneuvers","Tricks, powers & items from thy belt."],
+		["Guard","guard","Defend (+4/+6 Dodge) & block big hits."],
+		["Conviction","conviction_menu","Spend Conviction for big tricks."],
+		["Parley","parley_menu","Talk, trick, scare, or bribe the foe."],
+		["Target ›" if fc>1 else "Retreat","target_next" if fc>1 else "retreat","Pick next foe [Tab]." if fc>1 else "Step back and flee the fight."]
 	]
 	for b in btns:
 		control(b[0],b[1],grid,b[1]=="power" and state.power)
 		key_buttons[-1].tooltip_text=b[2]
 	if fc>1:
 		control("Retreat","retreat",grid,false)
-		key_buttons[-1].tooltip_text="Disengage and step back from the duel."
+		key_buttons[-1].tooltip_text="Step back and flee the fight."
 	elif state.get("can_rewind",false):
 		control("Rewind (1 Conv)","conviction rewind",grid,true)
-		key_buttons[-1].tooltip_text="Spend 1 Conviction to rewind the last turn."
+		key_buttons[-1].tooltip_text="Spend 1 Conviction to undo last turn."
 	else:
 		control("Sheet / Rolls","journal",grid,false)
-		key_buttons[-1].tooltip_text="Inspect True20 stats, Roll Ledger & Bestiary."
+		key_buttons[-1].tooltip_text="Check thy stats, rolls & stamps."
 
 func maneuvers_page():
 	var sh:Dictionary=state.sheet
 	var pkey:String=sh.get("path","fighter")
 	var belt:Dictionary=sh.get("consumables",{})
-	sheet("Combat Tactics & Belt","Tradeoffs, class maneuvers, powers & alchemical belt.",true,202,2)
-	if pkey=="barbarian":option("Rage! (Battle Fury)","rage",true)
+	sheet("Tactics & Belt","Tricks, powers & items from thy belt.",true,202,2)
+	if pkey=="barbarian":option("Rage! (Fury)","rage",true)
 	elif pkey=="bell_knight":option("Smite Opponent","smite",true)
 	elif pkey=="bard":
 		option("Inspire Song (+Atk/Dmg)","inspire",true)
@@ -1570,14 +1570,14 @@ func maneuvers_page():
 	option("Defensive (−2/+2 Def)","defensive")
 	option("All-Out (+2/−2 Def)","all_out")
 	option("Accurate (+2/−1 Dmg)","accurate")
-	option("Feint (Flat-Footed)","maneuver feint")
+	option("Feint (Flat-footed)","maneuver feint")
 	option("Demoralize (Shaken)","maneuver demoralize")
 	option("Assess Foe (Saves)","maneuver assess")
 	option("Trip (Prone)","maneuver trip")
 	if int(belt.get("alchemists_fire",0))>0:option("Alchemist's Fire (%d)"%int(belt.alchemists_fire),"use alchemists_fire",true)
 	if int(belt.get("warming_draught",0))>0:option("Warming Draught (%d)"%int(belt.warming_draught),"use warming_draught")
 	if int(belt.get("antitoxin",0))>0:option("Antitoxin (%d)"%int(belt.antitoxin),"use antitoxin")
-	if int(belt.get("smoke_bomb",0))>0:option("Smoke Bomb Escape (%d)"%int(belt.smoke_bomb),"use smoke_bomb")
+	if int(belt.get("smoke_bomb",0))>0:option("Smoke Bomb (%d)"%int(belt.smoke_bomb),"use smoke_bomb")
 	var shown_p:=0
 	for p in sh.get("powers",[]):
 		if p.combat and shown_p<6:
@@ -1599,28 +1599,28 @@ func conviction_page():
 		option("Expertise: Disable Device (+4)","conviction expertise disable_device")
 		option("Expertise: Stealth (+4)","conviction expertise stealth")
 		option("Expertise: Medicine (+4)","conviction expertise medicine")
-	option("Improved Roll  (d20 floor 11)","conviction improved")
+	option("Improved Roll  (min 11 on d20)","conviction improved")
 	option("Extra Effort  (+4 next roll)","conviction surge")
-	option("Instant Recovery  (Ease wound/fat)","conviction recover")
+	option("Instant Recovery  (Ease hurt/Fatigue)","conviction recover")
 	if state.get("can_rewind",false):
-		option("Conviction Rewind  (Undo beat)","conviction rewind",true)
+		option("Conviction Rewind  (Undo turn)","conviction rewind",true)
 	option("Back","backui")
 
 func parley_page():
 	var f:Dictionary=state.foe
-	sheet("Parley  •  "+f.name,"Attitude: %s  •  Rep: %+d\nShift an intelligent foe (or Beast via Wild Empathy) to Friendly."%[String(f.get("attitude","unfriendly")).capitalize(),int(state.sheet.reputation)],true,230,1)
-	option("Diplomacy  (Negotiate passage)","parley diplomacy",true)
+	sheet("Parley  •  "+f.name,"Attitude: %s  •  Rep: %+d\nWin a smart foe (or Beast with Wild Empathy) to Friendly."%[String(f.get("attitude","unfriendly")).capitalize(),int(state.sheet.reputation)],true,230,1)
+	option("Diplomacy  (Talk it out)","parley diplomacy",true)
 	if state.sheet.get("path","")=="ranger":
-		option("Wild Empathy  (Calm Beast / Animal)","parley empathy",true)
-	option("Bluff  (Misdirect / catch off guard)","parley bluff")
-	option("Intimidate  (Break morale)","parley intimidate")
-	option("Offer Bribe  (%d+ silver)"%(6+int(f.level)),"parley bribe")
-	option("Back to Duel","backui")
+		option("Wild Empathy  (Calm beast)","parley empathy",true)
+	option("Bluff  (Trick foe)","parley bluff")
+	option("Intimidate  (Scare foe)","parley intimidate")
+	option("Bribe  (%d+ silver)"%(6+int(f.level)),"parley bribe")
+	option("Back","backui")
 
 func codex_page():
 	var list:Array=state.sheet.get("codex",[])
 	if list.is_empty():
-		sheet("Bestiary Stamp Book","No entries recorded yet.",false,480)
+		sheet("Bestiary Stamp Book","No stamps yet! Go meet some beasts.",false,480)
 		option("Back","journal")
 		return
 	codex_idx=posmod(codex_idx,list.size())
@@ -1656,7 +1656,7 @@ func codex_page():
 	art("rail",132,74,1016,16)
 
 	# LEFT PAGE: Stamp Specimen Portrait + Lore
-	var page_tag:String="SPECIMEN #%02d / %02d   •   %s"%[codex_idx+1,list.size(),"★ STAMPED" if seen else "UNCOLLECTED"]
+	var page_tag:String="PAGE #%02d / %02d   •   %s"%[codex_idx+1,list.size(),"★ STAMPED" if seen else "MISSING"]
 	label(page_tag,Vector2(136,100),476,16,Color("8b5a14") if seen else Color("776759"))
 	# Collector's stamp frame
 	art("frame",154,132,436,276,GOLD,0)
@@ -1709,16 +1709,16 @@ func codex_page():
 		bg_env.ambient_light_color=Color("d7e2f0")
 		bg_env.ambient_light_energy=0.72
 		cam3.environment=bg_env
-	var realm_str:String="Hearthcross Urban" if entry.get("urban",false) else "Beneath the Well"
-	var mind_str:String="Intelligent (Parleyable)" if entry.get("intelligent",false) else "Beast / Mindless"
+	var realm_str:String="In Hearthcross" if entry.get("urban",false) else "Down the Well"
+	var mind_str:String="Smart (Can parley)" if entry.get("intelligent",false) else "Beast / Wild"
 	label("%s   •   %s"%[realm_str,mind_str],Vector2(136,422),476,16,accent)
-	var lore_lbl:=label(String(entry.lore) if seen else "Undiscovered specimen. Encounter this adversary in the dungeon or Hearthcross—or Gather Info—to claim its stamp.",Vector2(136,456),476,17,ink)
+	var lore_lbl:=label(String(entry.lore) if seen else "Not met yet! Meet this foe—or Gather Info—to earn its stamp.",Vector2(136,456),476,17,ink)
 	lore_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 	# RIGHT PAGE: Species Title, Level Stats Toggle & True20 Ledger
-	var display_title:String=String(stat_row.get("title",entry.name)) if seen else "???  (Unstamped Specimen)"
+	var display_title:String=String(stat_row.get("title",entry.name)) if seen else "???  (No Stamp Yet)"
 	label(display_title,Vector2(666,98),480,30,ink)
-	var lv_sub:String="Viewing Level %d   (Base Lv %d – Max Lv %d)"%[codex_level,base_lv,max_lv] if seen else "Base Level %d   •   Encounter to reveal combat ledger"%base_lv
+	var lv_sub:String="Level %d   (Lv %d – %d)"%[codex_level,base_lv,max_lv] if seen else "Base Lv %d   •   Meet this foe to see stats"%base_lv
 	label(lv_sub,Vector2(666,142),480,16,accent)
 	art("rail",666,172,470,12)
 
@@ -1734,14 +1734,14 @@ func codex_page():
 		label("Reflex:   "+ref_s,Vector2(906,276),235,18,accent)
 		label("Will Save:   "+will_s,Vector2(666,308),235,18,accent)
 		label("Attitude:   "+String(entry.get("attitude","Hostile")),Vector2(906,308),235,18,accent)
-		var tr_lbl:=label("Signature Trait:   "+String(entry.trait),Vector2(666,352),470,19,Color("7a3519"))
+		var tr_lbl:=label("Special Trick:   "+String(entry.trait),Vector2(666,352),470,19,Color("7a3519"))
 		tr_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		if int(entry.kind)==0 and codex_level==20:
-			label("★ Crowned Veteran Warrior (True20 Lv 20 Boss)",Vector2(666,390),470,16,Color("8b5a14"))
+			label("★ Crowned King (Lv 20 Boss)",Vector2(666,390),470,16,Color("8b5a14"))
 		elif not assessed:
-			label("Tip: Use Tactics → Assess Foe in combat to unlock exact Saves.",Vector2(666,390),470,15,accent)
+			label("Tip: Use Tactics → Assess Foe to learn Saves.",Vector2(666,390),470,15,accent)
 	else:
-		var unk:=label("Combat statistics are hidden until thou hast faced this adversary.\n\nUse ← Prev / Next → or Jump Stamped to browse collected pages.",Vector2(666,210),470,18,ink)
+		var unk:=label("Stats stay hid till thou dost meet this foe.\n\nUse ← Prev, Next →, or Next Stamped to flip pages.",Vector2(666,210),470,18,ink)
 		unk.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 	# 23-Stamp Progress Strip
@@ -1765,28 +1765,28 @@ func codex_page():
 	option("+ Level","codex_lv_up",true)
 	option("Next Stamped","codex_jump")
 	option("Back","journal")
-	label("Arrows / WASD Move Cursor    •    Enter Confirm    •    Esc Back",Vector2(132,642),1016,15,accent,HORIZONTAL_ALIGNMENT_CENTER)
+	label("Arrows / WASD Move    •    Enter Pick    •    Esc Back",Vector2(132,642),1016,15,accent,HORIZONTAL_ALIGNMENT_CENTER)
 
 func residents_page():
 	var rows:Array=[]
 	for r in state.sheet.get("residents",[]):
 		var met:String=r.attitude if r.met else "Unmet"
 		rows.append("%s  (%s)   •   Tile [%s]   •   Attitude: %s"%[r.name,r.title,r.tile,met])
-	rows.append("\nReputation in Hearthcross: %+d   •   Nature: %s / %s"%[int(state.sheet.reputation),state.sheet.virtue,state.sheet.vice])
-	sheet("Hearthcross Folk & Attitudes","\n".join(rows),false,548)
+	rows.append("\nHearthcross Reputation: %+d   •   Nature: %s / %s"%[int(state.sheet.reputation),state.sheet.virtue,state.sheet.vice])
+	sheet("Town Folk & Attitudes","\n".join(rows),false,548)
 	option("Back","journal")
 
 func powers_page():
 	var sh:Dictionary=state.sheet
-	sheet("Field Powers & Corridor Skills","Casting Strain: +%d   •   Fatigue: %d/4\nUse supernatural powers or dungeon skills in the corridor."%[int(sh.strain),state.fatigue],false,248,2)
+	sheet("Powers & Skills","Strain: +%d   •   Fatigue: %d/4\nUse thy powers or skills right here."%[int(sh.strain),state.fatigue],false,248,2)
 	for p in sh.get("powers",[]):
 		if p.field:
-			option("Cast "+p.name+" (Fat DC %d)"%int(p.fatigue_dc),"cast "+p.id,true)
+			option("Cast "+p.name+" (DC %d)"%int(p.fatigue_dc),"cast "+p.id,true)
 	if state.depth>0:
-		option("Stealth  (Hide & clear patrols)","stealth")
-		option("Search / Disarm Traps","search")
-		option("Role Talent / Scout","talent")
-	option("Conviction Abilities","conviction_menu")
+		option("Stealth  (Sneak past)","stealth")
+		option("Search  (Find traps)","search")
+		option("Use Talent","talent")
+	option("Conviction","conviction_menu")
 	option("Back","journal")
 
 func small_scene(title:String,detail:String,side:=true):
@@ -1807,20 +1807,20 @@ func small_scene(title:String,detail:String,side:=true):
 
 func spring_choice():
 	var i:=(int(state.depth)-1)%14
-	var sayings:=["The lady is made of stone. The water appears far less so.","She laughs. A silver coin pops out of thy ear.","Thy reflection runs away. Thou art still here.","The water boils. It feels cool to the touch.","A single tear runs uphill.","Even thy boots stop squeaking.","A tiny voice asks if the coast is clear.","Someone has left a wet sock on the altar.","Thy face in the pool is twenty years older.","The water sings. It knows the rude verse.","A hand rises from the pool. It waves politely.","The stone shakes. A small fish looks ashamed.","She holds an empty bell. It rings for thee.","The lady sleeps. Thy reflection is wide awake."]
+	var sayings:=["The lady is stone. The water, less so.","She laughs. A silver coin pops out of thy ear.","Thy reflection runs away. Thou art still here.","The water boils. Yet it feels cold.","A single tear runs uphill.","Even thy boots stop squeaking.","A tiny voice asks if the coast is clear.","Someone has left a wet sock on the altar.","Thy face in the pool is twenty years older.","The water sings. It knows the rude verse.","A hand rises from the pool. It waves politely.","The stone shakes. A small fish looks ashamed.","She holds an empty bell. It rings for thee.","The lady sleeps. Thy reflection is wide awake."]
 	small_scene("Saint of "+SAINT[i],"Lo! A fountain!\n"+sayings[i])
 	option("Drink thereof","use",true)
-	option("Leave well enough alone","backui")
+	option("Leave it be","backui")
 
 func crier():
-	var news:=["First, head south to the well. Then go down. Mind the bit with teeth.","The bank pays thee at midnight. No work required. A fine job indeed!","A warden keeps its wounds if ye run. Alas, so dost thou.","A mirror knows the way. It charges one good look.","A cold hero is a short tale. Find a hearth before thy toes resign.","The king has banned loud bells. We have taken this as a challenge."]
+	var news:=["First, head south to the well. Then go down. Mind the bit with teeth.","The Vault pays thee at midnight for napping. A fine job!","A warden keeps its wounds if ye run. Alas, so dost thou.","A mirror knows the way. It charges one good look.","A cold hero is a short tale. Find a hearth before thy toes resign.","The king banned loud bells. Naturally, we got louder ones."]
 	small_scene("Hal, town crier",state.extra.news if state.journey.last_news else news[(int(state.bells)+int(state.minutes/1440.0))%news.size()])
-	option("Tell me of the well","rumor")
-	if world.people.has("pip"):option("Speak with Pip","pip")
+	option("About the well","rumor")
+	if world.people.has("pip"):option("Talk to Pip","pip")
 	option("Good day, Hal","backui",true)
 
 func draw_map():
-	sheet(state.title+"    /    %02d"%state.depth,"Lost! Pull the chain or find a landmark." if state.journey.lost else ("Explore Hearthcross districts or quick-travel to visited spots." if state.depth==0 else "North is up. Only remembered passages appear."),false,482 if state.depth==0 else 564)
+	sheet(state.title+"    /    %02d"%state.depth,"Alas, thou art lost! Pull a chain or find a mark." if state.journey.lost else ("Walk Hearthcross, or jump to places thou hast seen." if state.depth==0 else "North is up. Only halls thou hast walked show."),false,482 if state.depth==0 else 564)
 	if state.depth==0:
 		grid.columns=3
 	var dims:=Vector2i(state.map[0].length(),state.map.size())
@@ -1864,7 +1864,7 @@ func draw_map():
 func ledger():
 	var notes:Array=state.extra.ledger
 	if notes.is_empty():
-		sheet("Thy little book","Read a brass notice, drink at a fountain or find a white lamp to make thy first entry.")
+		sheet("Thy Little Book","Read a sign, drink at a spring, or find a lamp to write thy first page.")
 		option("Back","backui")
 		return
 	leaf=clampi(leaf,0,notes.size()-1)
@@ -1872,7 +1872,7 @@ func ledger():
 	var water:String="Spring untouched"
 	if note[3]:water="Saint of "+SAINT[(int(note[0])-1)%14]+"     •     "+["Conviction","Silver","Apples","Bandage"][(int(note[0])-1)%4]
 	if note.size()>4 and note[4]:water+="\nKeepsake   •   "+note[4]
-	sheet("%02d    %s"%[note[0],note[1]],"%s\n\n%s\n\n%d lights sent home    /    %d entries"%[note[2],water,state.extra.saved,notes.size()],false,426)
+	sheet("%02d    %s"%[note[0],note[1]],"%s\n\n%s\n\n%d lamps lit    /    %d pages"%[note[2],water,state.extra.saved,notes.size()],false,426)
 	option("Earlier","prev_note")
 	option("Later","next_note")
 	option("Back","backui")
@@ -1885,25 +1885,25 @@ func kit_page():
 		var g:Dictionary=state.sheet.gear[i]
 		var bonus:int=g.tier*(2 if i==3 else 1)
 		rows.append("%s     /     %s     •     %s +%d"%[g.id.capitalize(),g.name,BENEFITS[i],bonus])
-	rows.append("\nFine cloaks add Charisma   •   +%d now.  Every second weapon tier adds +1 to hit."%maxi(0,state.cloak-2))
+	rows.append("\nFine cloaks give Charisma (+%d now). Every 2nd weapon tier gives +1 Attack."%maxi(0,state.cloak-2))
 	rows.append("Keepsakes found   %d / 20     •     %s"%[state.hero.relics.size(),state.hero.relics.back() if state.hero.relics else "Seek O on thy map."])
-	sheet("Thy six trappings","\n".join(rows),false,523)
+	sheet("Thy Gear","\n".join(rows),false,523)
 	option("Back","journal")
 
 func skill_page():
 	var sh:Dictionary=state.sheet
 	var rows:=[
 		"%s %s (%s)  •  Bonus Feat: %s  •  Reputation %+d"%[sh.background,sh.path_name,sh.role,sh.feat,int(sh.reputation)],
-		"Unlocked Feats/Powers: "+", ".join(sh.role_feats.slice(0,8))+(" ..." if sh.role_feats.size()>8 else ""),
-		"Next Shrine Unlock: "+sh.next_unlock+"   •   Core: "+sh.core_ability,
-		"Trained Skills (Level+3 ranks + Ability + Feats):"
+		"Feats & Powers: "+", ".join(sh.role_feats.slice(0,8))+(" ..." if sh.role_feats.size()>8 else ""),
+		"Next Unlock: "+sh.next_unlock+"   •   Core: "+sh.core_ability,
+		"Trained Skills (Lv+3 + Ability + Feats):"
 	]
 	for i in range(0,mini(sh.skills.size(),12),2):
 		var a:Array=sh.skills[i]
 		var b:Array=sh.skills[i+1] if i+1<sh.skills.size() else []
 		rows.append("%s  %+d"%[a[0],a[2]]+("           /           %s  %+d"%[b[0],b[2]] if b else ""))
-	rows.append("Every skill works in Hearthcross social scenes, dungeon parley, traps, or combat.")
-	sheet("True20 Feats & Skills","\n".join(rows),false,548)
+	rows.append("Use thy skills in town, talks, traps, and fights!")
+	sheet("Feats & Skills","\n".join(rows),false,548)
 	option("Back","journal")
 
 func draw_sheet():
@@ -1919,14 +1919,14 @@ func draw_sheet():
 	]
 	sheet(state.name,"\n".join(rows),false,378,3)
 	option("Feats & Skills","skills",true)
-	option("Equipment","kit")
-	option("Roll Ledger","log")
-	option("Bestiary Codex","codex")
-	option("Town Attitudes","residents")
-	option("Powers & Skills","powers")
+	option("Gear","kit")
+	option("Roll Log","log")
+	option("Stamp Book","codex")
+	option("Town Folk","residents")
+	option("Powers","powers")
 	if not state.foe:
-		option("Use Bandage","heal")
-		option("Discoveries","ledger")
+		option("Bandage","heal")
+		option("Notes","ledger")
 		if state.depth>0:
 			option("Return Cord","recall")
 	option("Back","backui")
@@ -1946,7 +1946,7 @@ func service():
 			var att:String=String(sc.get("attitude","indifferent")).capitalize()
 			var hdr:String="%s   •   Attitude: %s"%[sc.get("speaker","Stranger"),att]
 			var body:String=hdr+"\n\n"+sc.get("prompt","")
-			sheet(sc.get("title","Encounter"),body,true,312,1)
+			sheet(sc.get("title","A Meeting"),body,true,312,1)
 			for ch in sc.get("choices",[]):
 				var tag:String=""
 				if ch.get("dc",0)>0:tag=" [DC %d]"%int(ch.dc)
@@ -1969,16 +1969,16 @@ func service():
 			return
 		"Inn":
 			title="The Lantern Inn"
-			detail="“Bed and stew! Only 3 silver. Short? I shall bill the rats.”\nFull recovery by morning. Thy purse holds %d."%state.silver
-			items=[["Rest until morning","rest"]]
+			detail="“Bed and stew! 3 silver. Short? I bill the rats.”\nSleep heals all. Thy purse holds %d."%state.silver
+			items=[["Sleep till morn","rest"]]
 		"Bank":
 			title="Ye Olde Vault"
-			detail="Purse %d    /    Bank %d    /    Wealth %+d    /    CHA %+d\n%.2f%% daily   •   Next interest %d   +   %d income\nLast interest %d silver. Fractions carry over."%[state.silver,state.bank,state.sheet.wealth,state.sheet.abilities[5],state.sheet.rate/100.0,state.sheet.interest_next,state.wealth,state.hero.interest]
-			items=[["Deposit all","deposit"],["Withdraw all","withdraw"],["Withdraw up to 10","ten"]]
+			detail="Purse %d  /  Bank %d  /  Wealth %+d  /  CHA %+d\n%.2f%% daily  •  Next +%d interest, +%d pay\nLast paid %d silver. Leftover bits carry on."%[state.silver,state.bank,state.sheet.wealth,state.sheet.abilities[5],state.sheet.rate/100.0,state.sheet.interest_next,state.wealth,state.hero.interest]
+			items=[["Bank all","deposit"],["Take all","withdraw"],["Take 10","ten"]]
 		"Shop":
 			title="Kindling & Co.    /    %d silver"%state.silver
-			var p_note:String=" • Safe Curfew Discount!" if state.sheet.get("town_peace",false) else ""
-			detail=("“Thy purse holds mostly purse.”" if "need more" in state.msg else ("“All blades tested. Hence the missing thumb.”" if "Kindling" in state.msg else state.msg))+"\nGear, Supplies & Alchemical Belt"+p_note
+			var p_note:String=" • Safe Curfew Sale!" if state.sheet.get("town_peace",false) else ""
+			detail=("“Thy purse holds mostly purse.”" if "need more" in state.msg else ("“All blades tested. Hence the missing thumb.”" if "Kindling" in state.msg else state.msg))+"\nGear, Food & Belt"+p_note
 			for g in state.sheet.gear:
 				if g.tier<4:items.append(["%s   •   %d s"%[g.next,g.price],g.id])
 			items.append_array([
@@ -1992,47 +1992,47 @@ func service():
 			])
 		"Shrine":
 			title="The Thaw    /    Level %d %s"%[state.level,state.sheet.path_name]
-			detail="Bells %d/20   •   Next True20 Unlock: %s\n"%[state.bells,state.sheet.next_unlock]
-			detail+="Hunt marks %d / %d    •    Wait at a stair to hunt.\n"%[state.hero.hunts,state.sheet.need]
-			if state.bells==20 and not state.ended:items.append(["Ring all twenty bells","end"])
+			detail="Bells %d/20   •   Next: %s\n"%[state.bells,state.sheet.next_unlock]
+			detail+="Hunts %d / %d   •   Wait at S to hunt.\n"%[state.hero.hunts,state.sheet.need]
+			if state.bells==20 and not state.ended:items.append(["Ring all 20 bells","end"])
 			if state.level<=state.bells and state.level<20 and state.hero.hunts<state.sheet.need:
-				detail+="A bell alone will not do. Slay %d more wanderers."%(state.sheet.need-state.hero.hunts)
+				detail+="Thou needest %d more hunts, too."%(state.sheet.need-state.hero.hunts)
 			elif state.level<=state.bells and state.level<20:
 				var mfork = state.sheet.get("milestone_fork", null)
 				if mfork is Array and mfork.size()==2:
-					detail+="Milestone Lv %d Fork! Choose thy path:\nA) %s\nB) %s"%[int(state.level)+1,mfork[0].name,mfork[1].name]
+					detail+="Level %d Choice! Pick one:\nA) %s\nB) %s"%[int(state.level)+1,mfork[0].name,mfork[1].name]
 					y=356
 					items.append(["Lv %d A: %s"%[int(state.level)+1,mfork[0].name],"advance 0"])
 					items.append(["Lv %d B: %s"%[int(state.level)+1,mfork[1].name],"advance 1"])
 				else:
-					detail+="Advance to Level %d to unlock %s, raise saves/skills, and restore all injuries."%[int(state.level)+1,state.sheet.next_unlock]
+					detail+="Reach Level %d! Get %s, boost stats, and heal all."%[int(state.level)+1,state.sheet.next_unlock]
 					y=374
-					items.append(["Advance to Level %d (%s)"%[int(state.level)+1,state.sheet.next_unlock],"advance"])
-			else:detail+=("Mastery achieved." if state.level==20 else "“Bring me a bell. I shall make thee slightly less breakable.”")
+					items.append(["Level %d (%s)"%[int(state.level)+1,state.sheet.next_unlock],"advance"])
+			else:detail+=("Huzzah! Max level reached!" if state.level==20 else "“Bring me a bell. I shall make thee slightly less breakable.”")
 		"Bell":
 			title="Voice %d of twenty"%state.bells
-			detail+="\n\n"+("The blue ring lies south of the keepsake at O." if state.depth==1 else "Follow the map back to S, or find the chain at L.")+"\nThe cord climbs one floor for a quarter of thy purse."
+			detail+="\n\n"+("The blue ring lies south of O." if state.depth==1 else "Head back to S, or find chain L.")+"\nReturn cord: up 1 floor for ¼ purse."
 			y=351
 			items=[]
 		"Lift":
-			title="The cage lift"
+			title="The Cage Lift"
 			var last:=mini(20,int(state.bells)+1)
 			if state.depth==0:
-				items.append(["Descend to floor %d"%last,"floor "+str(last)])
-				if state.bells>0:items.append(["Choose a visited floor","depths"])
-				detail="“Going down? Splendid! The rope held twice today.”\nVisit the shrine with each new bell."
+				items.append(["Go to floor %d"%last,"floor "+str(last)])
+				if state.bells>0:items.append(["Pick old floor","depths"])
+				detail="“Going down? Huzzah! The rope held twice today.”\nTake each new bell to the Shrine."
 			else:
-				detail="Chains at 5, 10, 15 and 20 run home. Other stops climb one floor. Wait at S to hunt."
-				if state.sheet.express:items.append(["Return to Hearthcross","town"])
+				detail="Floors 5, 10, 15 & 20 go straight home. Others climb 1. Wait at S to hunt."
+				if state.sheet.express:items.append(["Up to town","town"])
 				else:items.append(["Up to floor %d"%(state.depth-1),"up"])
 				if state.depth<last:items.append(["Down to floor %d"%(state.depth+1),"floor "+str(int(state.depth)+1)])
 		"Hearth":
-			title="A bank of embers"
-			detail="Heat this floor and clear one fatigue. The crank takes one hour."
+			title="Cold Embers"
+			detail="Warm this floor and clear 1 Fatigue. Takes 1 hour."
 			items=[["Turn the crank","crank"]]
-			if state.wizard and state.power:items.append(["Fire Shaping    /    Risk fatigue","fire"])
+			if state.wizard and state.power:items.append(["Fire Shaping  (Risk Fatigue)","fire"])
 		"Echo":
-			title="A lock with two bells"
+			title="Two-Bell Lock"
 			detail=state.extra.lock[0]
 			items=[[state.extra.lock[1],"low"],[state.extra.lock[2],"high"]]
 			y=342
@@ -2044,13 +2044,13 @@ func service():
 			y=348
 			title="A lost keepsake"
 		"Rescue":
-			title="You wake at the Lantern"
+			title="Thou wakest at the Inn"
 		"Dawn":
-			title="The twentieth voice"
+			title="The Twentieth Bell"
 			var medal:String=String(state.sheet.get("medal","Bronze Thaw-Bringer"))
 			var ib_tag:String="  ★ IRONBELL RIBBON" if bool(state.sheet.get("ironbell",false)) else ""
-			detail+="\n\n%s (%s)  /  %d turns  /  %d rescues\nMedal: %s%s\nThe ice in the well cracks. A small brass key floats up.\nSomeone has stamped it with the number 21.\n\nT W E N T Y   B E L O W   3.0   •   End of the descent"%[state.name,state.sheet.get("path_name","Hero"),state.turn,state.falls,medal,ib_tag]
-			detail+="\n%d lamps lit for those who came home."%state.extra.saved
+			detail+="\n\n%s (%s)  /  %d turns  /  %d rescues\nMedal: %s%s\nThe well ice cracks. A tiny brass key floats up, stamped 21.\n\nT W E N T Y   B E L O W   3.0   •   Huzzah!"%[state.name,state.sheet.get("path_name","Hero"),state.turn,state.falls,medal,ib_tag]
+			detail+="\n%d lamps lit for lost folk."%state.extra.saved
 			y=498
 	var shop_y:int = 224 if menu=="Shop" else maxi(268,y)
 	sheet(title,detail,menu=="Return" or (state.depth==0 and menu in ["Inn","Bank","Shop","Shrine","Lift"]),shop_y)
@@ -2059,8 +2059,8 @@ func service():
 	for pair in items:option(pair[0],pair[1],keys.is_empty())
 	if state.depth==0 and menu in ["Inn","Bank","Shop","Shrine","Lift"]:
 		option("Diplomacy (Attitude)","talk diplomacy")
-		option("Gather Info (Floor intel)","talk gather")
-		if menu=="Inn":option("Play Song (Perform)","talk perform")
+		option("Gather Info (Tips)","talk gather")
+		if menu=="Inn":option("Perform (Song)","talk perform")
 		option("Any news?","gossip")
 	option("Continue" if menu in ["Dawn","Rescue","Bell","Treasure"] else "Back","close")
 
@@ -2068,15 +2068,15 @@ func gossip():
 	var tales:Dictionary={
 		"I":["The stew froze last night. Good news! I now sell it by the slice.","Our guests keep ringing bells in their sleep. I charge extra for concerts.","A bell once ordered soup. Paid in change. Tipped poorly."],
 		"H":["Fourteen saints, fourteen springs. The same face may greet thee twice.","Frost has reached the church door. The door now knocks back.","I hear a tiny bell beneath the last one. Pray tell me it is a mouse."],
-		"P":["Buy a coat before the cold bites. My last customer lost a perfectly good nose.","Hit a troll with thy best trick when its wounds start to mend.","I sold the last kobold a crown. Small head. Great big plans."],
+		"P":["Buy a coat! My last buyer lost a fine nose to the cold.","Hit a troll with thy best trick when it starts to heal.","I sold the last kobold a crown. Small head. Great big plans."],
 		"A":["Death takes half thy purse. My vault takes no such fee.","I pay thee each new day. Sleep at the inn and see for thyself.","Someone opened a vault in thy name a hundred years ago. Lovely handwriting."],
-		"S":["A blue ring can send thee far away. Look at thy map after the jump.","Lost? Pull the cord on thy map. I take one coin in four.","I have counted twenty stops. The rope has twenty-one knots."] }
+		"S":["Blue rings warp thee far! Check thy map after.","Lost? Pull the cord on thy map. I take one coin in four.","I have counted twenty stops. The rope has twenty-one knots."] }
 	var index:=mini(2,int(state.bells/7.0))
 	small_scene(HOST[state.tile],tales[state.tile][index])
-	option("Much obliged","backui",true)
+	option("I thank thee","backui",true)
 
 func depths():
-	sheet("The old stops","Choose a floor. The lift always opens at its stair.",false,215)
+	sheet("Old Floors","Pick a floor. The lift drops thee at the stair.",false,215)
 	for i in range(page*10,mini(int(state.bells),page*10+10)):
 		option("Floor %02d"%(i+1),"floor "+str(i+1))
 	if state.bells>10:option("More floors","nextpage")
@@ -2165,20 +2165,20 @@ func announcement(old:Dictionary,cmd:String)->String:
 	if old.get("foe"):
 		if cmd=="retreat":return "A brave retreat! Best done backwards."
 		return state.msg
-	if cmd.begins_with("forge "):return "Welcome! Find the well south of the square. Tab shows thy map."
+	if cmd.begins_with("forge "):return "Welcome! The well lies south. Press Tab for thy map."
 	if cmd.begins_with("floor "):return "Three steps east. At the rope, turn right." if state.depth==1 else "Seek the warden. Bring home the bell."
-	if cmd=="close" and old.get("menu")=="Bell":return "Home to the shrine! Check thy map for the return cord."
+	if cmd=="close" and old.get("menu")=="Bell":return "Back to the Shrine! Use thy map's return cord."
 	if cmd in ["left","right","close"]:return ""
 	if cmd in ["back","forward"]:
-		if state.x==old.get("x") and state.y==old.get("y"):return "The grille is locked." if "grille" in state.msg else "Thou hast found a wall."
+		if state.x==old.get("x") and state.y==old.get("y"):return "Alas, the grille is locked." if "grille" in state.msg else "Thou hast found a wall."
 		if state.tile in ["L","X","Z"]:return state.msg
-		if state.tile=="Q":return state.extra.tale[0]+"   •   A brass notice"
-		if state.tile=="W":return "A white lantern! Someone has kept it lit for thee."
+		if state.tile=="Q":return state.extra.tale[0]+"   •   Brass sign"
+		if state.tile=="W":return "Hark! A white lamp, kept lit for thee."
 		if state.journey.cold_checks>old.journey.cold_checks and state.fatigue>old.fatigue:return "The cold bites. Fatigue rises."
-		if subtitles and state.tile=="U":return "The hearth crackles." if state.floor.lit else "The hearth is cold. Light it to warm this floor."
+		if subtitles and state.tile=="U":return "The hearth crackles." if state.floor.lit else "The hearth is cold. Light it for warmth!"
 		if state.tile=="K" and state.floor.cleared:return "The warden is gone."
 		if state.depth==1 and state.tile=="." and state.x==6 and state.y==1 and subtitles:return "Water splashes to the east."
-		if state.depth==1 and state.x==7 and state.y==4:return "A blue ring lies ahead. It may move thee."
+		if state.depth==1 and state.x==7 and state.y==4:return "A blue ring glows ahead. It may warp thee."
 		if state.tile=="J" and state.depth==1:return "South for trouble. East for a drink."
 		if state.heat==0:return "Thy toes beg for a fire!"
 		return ""
@@ -2321,7 +2321,7 @@ func strike(cmd: String):
 		await get_tree().create_timer(0.36).timeout
 		animate(hero, ready_pat, true)
 	else:
-		var hit:bool=not state.msg.begins_with("You ") or not state.msg.get_slice("/",0).contains("miss")
+		var hit:bool=(not state.msg.begins_with("Thou ") and not state.msg.begins_with("You ")) or not state.msg.get_slice("/",0).contains("miss")
 		var open_palm_cast: bool = is_cast and active_model in [1, 3]
 		weapon.visible = not open_palm_cast
 		var act_clip := hero_cast_clip(support_cast) if is_cast else hero_melee_clip(is_heavy)

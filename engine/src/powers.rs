@@ -362,7 +362,7 @@ impl CastingState {
         self.strain += 1;
         self.last_fatiguing_minute = Some(now_minutes);
         let outcome = if saved {
-            format!("Resisted (strain now +{})", self.strain)
+            format!("Saved (strain +{})", self.strain)
         } else {
             format!("Fatigued ({}/4, strain +{})", *fatigue, self.strain)
         };
@@ -420,15 +420,20 @@ impl CastingState {
     }
 }
 
-/// True20 power rank: full Adepts get level + 3; hybrid paths (Bell-Knight, Frost-Strider, Bell-Skald)
-/// scale cleanly off their Adept + half-other levels (kosher True20 cross-role power rank!).
+/// True20 Revised Ch. 4 & Fantasy Paths power rank:
+/// "Mixed role characters use only their adept levels, not their total levels, for determining their power rank."
 pub fn effective_power_rank_for_path(path: PathId, level: i32) -> i32 {
-    let (w, a, e) = path.role_levels(level);
-    if path.role() == Role::Adept {
-        level + 3
+    let (_, adept_levels, _) = path.role_levels(level);
+    if adept_levels > 0 {
+        adept_levels + 3
     } else {
-        (a + (w + e) / 2).max(1) + 3
+        0
     }
+}
+
+/// True20 Adept level used for Power Save DC (`10 + ceil(adept_level / 2) + key`) and Fatigue Save base DC.
+pub fn adept_level_for_path(path: PathId, level: i32) -> i32 {
+    path.role_levels(level).1
 }
 
 #[allow(dead_code)]

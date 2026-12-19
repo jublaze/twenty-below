@@ -13,7 +13,7 @@ use crate::social::{default_residents, ActiveScene, ResidentId, ResidentState};
 
 pub const RELICS: [(&str, &str); 20] = [
     ("Saint’s brass compass", "Its needle points to the bell. Even through stone."),
-    ("Widow’s ice cleats", "Someone etched two sets of initials in the iron."),
+    ("Widow’s ice cleats", "Two pairs of initials are scratched in the iron."),
     ("The choir’s little eye", "It blinks whenever thou singest off key."),
     ("Bellfounder’s clasp", "The clasp is still hot. The forge died ages ago."),
     ("The moon’s lost penny", "On one side, a king. On the other, his debts."),
@@ -28,7 +28,7 @@ pub const RELICS: [(&str, &str); 20] = [
     ("Two left feet", "They fit. Best ask no questions."),
     ("A ring of keys", "Only one key. Only one door left to find."),
     ("The queen’s last scale", "A tiny dragon sleeps inside the silver."),
-    ("The butcher’s plate", "Its edge has turned a hundred blades."),
+    ("The butcher’s plate", "It hath blocked a hundred blades."),
     ("The moth king’s shroud", "Somehow, there is no hole in it."),
     ("A shard of dawn", "Thy shadow jumps back a pace."),
     ("Boots of the last watch", "They remember every step home."),
@@ -53,7 +53,7 @@ const KIT: [[&str; 5]; 14] = [
     // 2: Rings
     ["No ring", "Tin signet", "Moonstone ring", "Eye of glass", "Band of the North"],
     // 3: Armor
-    ["Clothes", "Leather", "Mail", "Brigandine", "Star plate"],
+    ["Clothes", "Leather", "Mail", "Scale mail", "Star plate"],
     // 4: Shields
     ["No shield", "Buckler", "Kite shield", "Tower shield", "Winter gate"],
     // 5: Cloaks
@@ -61,19 +61,19 @@ const KIT: [[&str; 5]; 14] = [
     // 6: Wizard Staves
     ["Ash staff", "Yew staff", "Copper crook", "Staff of sparks", "Starfall staff"],
     // 7: Cleric Maces
-    ["Ash mace", "Iron flanged mace", "Bell-brass mace", "Sunlit morningstar", "Censer of Dawn"],
+    ["Ash mace", "Iron flanged mace", "Bell-brass mace", "Sunlit morningstar", "Mace of Dawn"],
     // 8: Thief / Assassin Daggers
-    ["Belt dagger", "Misericorde", "Glass stiletto", "Whisper blade", "Shadowfang"],
+    ["Belt dagger", "Iron dagger", "Glass stiletto", "Whisper blade", "Shadowfang"],
     // 9: Frost-Reaver (Barbarian) Axes
     ["Iron handaxe", "Bearded axe", "Rime greataxe", "Glacier cleaver", "Winterfang"],
     // 10: Bell-Knight (Paladin) Oath-Blades
-    ["Oath blade", "Belfry longsword", "Sanctified claymore", "Dawnbringer", "Bell-Keeper's Edge"],
+    ["Oath blade", "Belfry longsword", "Blessed claymore", "Dawnbringer", "Bell-Keeper's Edge"],
     // 11: Frost-Strider (Ranger) Bows
     ["Yew bow", "Horn recurve", "Frost-ash longbow", "Gale-string bow", "Starlight bow"],
     // 12: Mind-Seer (Psion) Psi-Orbs
     ["Quartz focus", "Amethyst orb", "Astral prism", "Third-Eye sphere", "Crown of Echoes"],
     // 13: Bell-Skald (Bard) Battle-Lutes
-    ["Pine lute", "Bell-bronze cittern", "Silver-strung lute", "Hearthcross harp", "Choir-Master's Lute"],
+    ["Pine lute", "Bell-bronze lyre", "Silver-strung lute", "Hearthcross harp", "Choir-Master's Lute"],
 ];
 
 const WIZARD_ARMOR: [[&str; 5]; 2] = [
@@ -400,9 +400,10 @@ impl Game {
     }
 
     pub fn power_save_dc(&self) -> i32 {
+        let adept_lv = crate::powers::adept_level_for_path(self.hero.path, self.level).max(1);
         let key = self.scores()[self.hero.path.power_ability_index()];
         let empower = self.feature_count(Feature::Empower) * 2;
-        10 + (self.level + 1) / 2 + key + empower
+        10 + (adept_lv + 1) / 2 + key + empower
     }
 
     pub fn known_skills(&self) -> Vec<SkillId> {
@@ -720,12 +721,18 @@ impl Game {
         }
     }
 
+    pub fn crit_damage_bonus(&self) -> i32 {
+        self.hero.path.base_crit_bonus()
+    }
+
     pub fn max_conviction(&self) -> i32 {
         3 + (self.level - 1) / 2 + i32::from(self.has_feature(Feature::Dedicated))
     }
 
+    /// True20 Revised Ch. 1 Role Reputation: Adept & Expert start at +1 (`1 + level / 4`);
+    /// Warrior starts at +0 (`(level + 1) / 4`).
     pub fn reputation(&self) -> i32 {
-        let role_rep = if self.role() == Role::Adept {
+        let role_rep = if matches!(self.role(), Role::Adept | Role::Expert) {
             1 + self.level / 4
         } else {
             (self.level + 1) / 4
@@ -809,10 +816,10 @@ impl Game {
         }
         let price = self.price(i);
         if self.silver < price {
-            return text("You need more silver. Check the bank.");
+            return text("Alas, thou dost need more silver. Check the bank.");
         }
         self.silver -= price;
-        format!("Equipped {} for {price} silver.", self.upgrade(i))
+        format!("Bought {} for {price} silver!", self.upgrade(i))
     }
 
     pub fn resident_mut(&mut self, id: ResidentId) -> &mut ResidentState {
@@ -939,7 +946,7 @@ impl Game {
         let next_unlock = if self.level < 20 {
             self.hero.path.level_schedule()[(self.level - 1) as usize].name()
         } else {
-            "Mastery Complete"
+            "Max Level!"
         };
         let milestone_fork = if self.level < 20 {
             self.hero.path.milestone_options(next_lv).map(|(a, b)| {
@@ -1081,7 +1088,7 @@ impl Game {
         self.clock(10);
         self.arrive(dest);
         if dest == 0 {
-            return text("Morning air! North through Market Square to the Shrine.");
+            return text("Huzzah, fresh air! North through Market Square to the Shrine.");
         }
         self.pos = find(self.map(), 'L');
         self.prev = self.pos;
@@ -1110,25 +1117,25 @@ impl Game {
         let hero_init = self.roll() + self.initiative_bonus();
         let foe_init = self.roll() + primary.spec().agility_size.max(0) + primary.level / 4;
         let mut surprise = "none".to_string();
-        let mut note = format!("Init You {hero_init} vs Foe {foe_init}");
+        let mut note = format!("Init Thee {hero_init} vs Foe {foe_init}");
         if self.journey.omen || spot_roll + spot_mod >= spot_dc {
             primary.flat_footed = true;
             surprise = "hero".into();
-            note = format!("SURPRISE ROUND! (Notice {}+{} vs {}) • Init {hero_init} vs {foe_init}", spot_roll, spot_mod, spot_dc);
+            note = format!("SURPRISE! (Notice {}+{} vs {}) • Init {hero_init} vs {foe_init}", spot_roll, spot_mod, spot_dc);
             self.push_roll(RollRecord::new(
                 "Notice Ambush",
                 spot_roll,
                 spot_mod,
                 spot_dc,
                 true,
-                "Surprise! Foe flat-footed",
+                "Surprise! Foe Flat-footed",
                 format!("Notice/SenseMotive {spot_mod:+}"),
             ));
         } else if hero_init < foe_init && !self.has_feature(Feature::UncannyDodge) && !self.has_feature(Feature::SenseMinds) && spot_roll <= 3 {
             surprise = "foe".into();
-            note = format!("AMBUSHED! Foe acts first • Init {hero_init} vs {foe_init}");
+            note = format!("AMBUSHED! Foe goes first • Init {hero_init} vs {foe_init}");
         } else if hero_init >= foe_init {
-            note = format!("You seize Initiative ({hero_init} vs {foe_init})");
+            note = format!("Thou goest first! (Initiative {hero_init} vs {foe_init})");
         }
         self.hero.duel_round = 0;
         self.hero.setup_bonus = 0;
@@ -1180,7 +1187,7 @@ impl Game {
                     let title = recurring.title.clone();
                     self.hero.active_scene = Some(recurring);
                     self.menu = "Scene".into();
-                    return Some(format!("A familiar silhouette ahead — {title}."));
+                    return Some(format!("Hark! A familiar shape ahead — {title}."));
                 }
             }
             if self.hero.patrols % 4 == 2 {
@@ -1190,7 +1197,7 @@ impl Game {
                     let title = scene.title.clone();
                     self.hero.active_scene = Some(scene);
                     self.menu = "Scene".into();
-                    return Some(format!("A voice in the passage — {title}."));
+                    return Some(format!("Hark! A voice in the hall — {title}."));
                 }
             }
         }
@@ -1207,16 +1214,16 @@ impl Game {
         }
         self.begin_duel(primary, pack);
         Some(text(if self.foes.is_empty() {
-            "Boots on stone. Something has found thee!"
+            "Boots on stone. Something hath found thee!"
         } else {
-            "Echoing footsteps — a pack closes in!"
+            "Echoing steps — a whole pack comes!"
         }))
     }
 
     pub fn treasure(&mut self) -> String {
         let d = self.depth;
         if self.hero.finds[d] {
-            return text("Only dust remains. Expensive dust.");
+            return text("Only dust is left. Expensive dust.");
         }
         self.hero.finds[d] = true;
         let n = (d - 1) % 6;
@@ -1247,7 +1254,7 @@ impl Game {
             4 => {
                 self.journey.guard = true;
                 self.hero.consumables.alchemists_fire += 1;
-                "Next defense blessed + 1 Alchemist's Fire."
+                "Next Defense blessed + 1 Alchemist's Fire."
             }
             _ => {
                 self.fatigue = 0;

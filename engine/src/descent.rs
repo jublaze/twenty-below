@@ -4,26 +4,26 @@ use super::*;
 // title / message at the waypost / dilemma / act of mercy / temptation / news in town
 pub const TALES: [[&str;6];21]=[
 ["","","","","",""],
-["The missing bell ringer","Pip is still below! Go south from the keepsake past the hearth. Step into the blue ring. At the chain go east twice, then south. Look for a white lantern.","Pip hangs above the pit. A silver box hangs from the other end of the rope. Pip’s teeth play a merry tune.","Haul Pip up","Haul the box up","Pip is home and has sworn off bells until lunch."],
-["The widow’s wedding","A widow waits under a white lamp. She paid for a wedding and got a funeral. Poor value, says she.","A ring lies in a drowned bell. A blue hand reaches for it. On the stone, a bride has carved two names.","Return the ring","Pocket the ring","Two shadows dance on the inn wall."],
-["Face value","The mint stamps a living face on every coin. Find the lamp before the last face fades.","A press holds a warm coin. It wears Hal’s face and shouts for help. The tax man would be proud.","Break the stamp","Sell the coin","Hal has his voice again. We miss the quiet."],
-["Room for one","The cage has room for one more. Look under the white light for the missing rider.","A tin porter sleeps beside a stack of cash boxes. He clutches a ticket marked HOME.","Send the porter","Send the boxes","The tin porter oils the lift each dawn."],
-["The thirsty saint","White light marks a sealed spillway. One small cup might wake the river.","An old stone mouth gasps for rain. Behind its teeth lies a row of pearls.","Tip the cup","Take the pearls","Rain drums on the inn roof. Only the roof."],
-["The second cup","The lower basin holds a second sky. The white lamp marks its shore.","A lad in the pool holds up a cup. Ripples spell out THANK YOU before thy hand has moved.","Fill his cup","Drain the basin","The well now tastes faintly of apples."],
-["The last page","In the deep stacks a white flame burns under water. Save what thou canst.","One book can be dried by the lamp. A list of lost names or a map to a rich man’s cellar?","Save the names","Find the cellar","The shrine keeper reads a name each dusk."],
-["The flood gate","Something knocks from the other side of the gate. Find the lamp above the lock.","A tiny fleet of paper boats knocks at the gate. Each bears a letter from someone lost below.","Open the gate","Fish for silver","Every door in town has a wet letter."],
-["East of yesterday","A lamp points down at its own shadow. The house next door is upside down.","A dog on the ceiling guards a bag of coins. He cannot get down. He is trying very hard.","Build a ramp","Shake the bag","A dog sleeps on the ceiling of the inn."],
-["The wrong way home","Beyond the last turn a white light shines north, no matter which way ye face.","A lost guide holds a compass that points to his own heart. He offers to sell it for the price of a song.","Sing him home","Sell the compass","The guide now leads folk across the square."],
-["A name for sale","A child has traded her name for a summer. The bill is due at the white lantern.","A clerk lays two tickets on the desk. One reads SUMMER. The other reads NELL.","Free Nell","Cash in summer","Nell has written her name on every wall."],
-["The honest echo","One voice beneath the lamp tells the truth. It sounds very like thine own.","An echo asks to go home in thy place. It offers a pouch of silver if thou wilt stay silent.","Let it speak","Take the hush money","The well answers before anyone speaks."],
-["The cold crucible","A smith left his last cast in the white fire. He wants his hands back.","Two iron gloves grip a bar of gold. The fingers tap an old marching tune.","Free the hands","Take the gold","A pair of gloves works the bellows."],
-["The coal king","A royal cart stands by the lamp. Its driver has been dead for years.","The cart holds the last coal in the mine. A note asks for one warm night at the poorhouse.","Send the cart","Sell the coal","For once, every chimney smokes."],
-["The blue anvil","Follow the white flame to an anvil. Strike it only if ye mean it.","A smith trapped in blue glass blinks once for yes. His silver tongue lies on the anvil.","Break the glass","Take the tongue","A smith with a silver voice sings at work."],
-["Last tram","A white lamp still marks the last stop. The driver wants to hear a bell.","A row of stone folk wait with tickets in hand. The fare box is full. The brake is stuck.","Free the brake","Empty the box","The tram arrives at dawn. Nobody gets off."],
-["A note in ice","A pale lamp shines past the killing frost. Warm thy coat before crossing.","A flock of tiny bells hangs in the ice. One flutters as if it has heard the spring.","Free the flock","Bag the brass","Bells nest under the eaves like swallows."],
-["Hold thy breath","A white light guards the last breath of a singer. Mind the dark blue ice.","A glass jar hums against thy palm. A voice inside asks what the sky looks like.","Open the jar","Sell the song","A song drifts over the square at noon."],
-["The last fire","A single lamp burns where no breath can live. Seek the keeper of the flame.","An old man tends a fire on a plate of gold. He has been waiting for someone to take his watch.","Tend the fire","Take the plate","An old man sleeps by the hearth at last."],
-["A seat for thee","One white light still burns for the last singer. Beware the crossing.","Thy chair is empty. Under it lies a crown. The twenty voices ask for one last note.","Join the choir","Take the crown","Every voice in town joins in the final song."],
+["Lost Bell-Ringer","Pip is stuck below! From the keepsake go south past the hearth, into the blue ring. At the chain go east twice, then south to a white lamp.","Pip dangles over a pit! A silver box hangs on the other end. Pip's teeth chatter a merry tune.","Pull Pip up","Pull the box","Pip is home! He swears off bells till lunch."],
+["The Widow's Ring","A widow waits by a white lamp. She paid for a wedding and got a funeral. Poor deal.","A ring sits in a sunken bell. A blue hand reaches for it.","Give it back","Keep the ring","Two happy shadows dance on the inn wall."],
+["Face Value","The mint stamps real faces on coins. Find the white lamp fast!","A warm coin wears Hal's face and yells for help. Very loud coin.","Break stamp","Sell the coin","Hal hath his voice back! Alas, we miss the quiet."],
+["Room for One","The lift holds one more. Find the lost rider by the white lamp.","A tin porter naps by heavy cash boxes. He hugs a ticket marked HOME.","Send porter","Send boxes","Huzzah! The tin porter oils the lift each dawn."],
+["The Thirsty Saint","A white lamp marks a dry gate. One cup might wake the river.","A stone mouth gasps for water. Pearls gleam behind its teeth.","Pour the cup","Take pearls","Rain falls on the inn roof. Only the roof. Odd."],
+["The Second Cup","A white lamp shines by the lower pool. A second sky sleeps in it.","A boy in the pool holds up a cup. Ripples spell THANK YOU.","Fill his cup","Drain pool","Verily, the well now tastes of apples."],
+["The Last Page","A white flame burns underwater in the book stacks. Save what thou canst.","Dry one book: a list of lost names, or a rich cellar map?","Save names","Take the map","Elin reads one saved name each dusk."],
+["The Flood Gate","Hark! Something knocks behind the water gate. Find the white lamp.","Tiny paper boats bump the gate. Each holds a letter from below.","Open gate","Fish for coin","Every door in town got a wet letter today."],
+["Upside-Down Dog","A white lamp shines upside down. So is the house beside it.","A dog sits on the ceiling by a coin bag. He is trying very hard to get down.","Build a ramp","Shake bag","A good dog now naps on the inn ceiling."],
+["Wrong Way Home","A white lamp always shines north, no matter where thou facest.","A lost guide's compass points to his own heart. He asks for a song.","Sing him home","Sell compass","The guide now walks folk across the square."],
+["Name for Sale","A girl sold her name for a summer. Go to the white lamp.","Two tickets lie on a desk: SUMMER and NELL.","Free Nell","Sell summer","Nell hath chalked her name on every wall. Twice."],
+["Honest Echo","One voice by the white lamp tells the truth. It sounds just like thee.","Thine echo offers silver to go home in thy place.","Let it speak","Take silver","The well now answers before folk even ask."],
+["The Cold Forge","A smith left his hands in the white fire. He wants them back.","Two iron gloves grip a gold bar. They tap a marching beat.","Free hands","Take gold","Two iron gloves now pump the forge fire."],
+["The Coal King","A royal cart waits by the white lamp. Its driver is long gone.","It holds the last coal. A note begs one warm night for the poor.","Send cart","Sell coal","Huzzah! Every chimney in town puffs smoke."],
+["The Blue Anvil","Follow the white flame to an anvil. Hit it only if thou meanest it.","A smith in blue glass blinks once for yes. His silver tongue sits on the anvil.","Break glass","Take tongue","A smith with a silver voice sings all day."],
+["Last Cart","A white lamp marks the last rail stop. The driver waits for a bell.","Stone folk hold tickets. The coin box is full. The brake is stuck.","Free brake","Rob the box","The rail cart rolls in at dawn. Nobody gets off. Spooky."],
+["Note in Ice","A pale lamp glows past the killer frost. Warm thy coat first!","Tiny bells freeze in a flock. One twitches like a spring bird.","Free bells","Bag brass","Tiny bells nest under roofs like birds."],
+["Hold Thy Breath","A white lamp guards a singer's last breath. Watch the black ice!","A glass jar hums in thy hand. A voice asks what the sky looks like.","Open jar","Sell song","A sweet song floats over the square at noon."],
+["The Last Fire","One lamp burns in the dead cold. Find its keeper.","An old man guards a fire on a gold plate. He needs a break.","Take watch","Take gold","An old man naps by the inn fire at last."],
+["A Seat for Thee","One last white lamp burns for the last singer. Mind thy toes!","Thy seat waits. A crown sits beneath it. Twenty voices ask for one last note.","Join song","Take crown","Huzzah! Every soul in town sings the final note."],
 ];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -131,7 +131,7 @@ impl Game {
                     }
                 }
                 self.log.push(format!(
-                    "Cold {temp}°F • Fortitude {fort} vs {dc} • fatigue {}",
+                    "Cold {temp}°F • Fortitude {fort} vs DC {dc} • Fatigue {}",
                     self.fatigue
                 ))
             }
@@ -149,7 +149,7 @@ impl Game {
     }
     pub fn news(&self) -> String {
         if self.journey.last_news == 0 {
-            return text("The bells went down the well. The town went quiet.");
+            return text("Twenty bells fell down the well. Town went quiet.");
         }
         self.result(self.journey.last_news)
     }
@@ -157,9 +157,9 @@ impl Game {
         if self.journey.choices[d] == 1 {
             text(TALES[d][5])
         } else if d == 1 {
-            text("Pip climbed out alone and will not speak to thee.")
+            text("Pip climbed out alone. He will not speak to thee.")
         } else {
-            format!("{} • The silver is safe. The lamp went dark.", TALES[d][0])
+            format!("{} • Thy silver is safe. The lamp went dark.", TALES[d][0])
         }
     }
     pub fn story(&mut self, mercy: bool) -> String {
@@ -247,24 +247,24 @@ impl Game {
 
 // Text, displayed options, and the solution share one source in the engine.
 pub const LOCKS:[(&str,&str,&str,bool);20]=[
- ("Four knocks. A pause. Two knocks. A pause. The last visitor wrote: halve it each time.","One knock","Three knocks",true),
- ("The bronze bell sinks deeper when hung on the left. The beams are level when empty. Which is heavier?","The iron bell","The bronze bell",false),
- ("A coin stamp cuts the letters backwards. What must the stamp say for a coin to read SUN?","NUS","SUN",true),
- ("A notice says: At the fourth bell, break the pattern. Iron, brass, iron…","Brass","Iron",false),
- ("Two buckets hold three cups each. Pour four cups in. How many cups will still fit?","One","Two",false),
- ("A well fills in two hours. Its twin takes four. Which fills first if both start empty?","The first","The twin",true),
- ("Water flows downhill. The red pipe slopes up. The blue pipe slopes down. Where will the water go?","Red","Blue",false),
- ("The sluice wheel turns the next wheel backwards. Turn the first to the right. Which way does the third go?","Right","Left",true),
- ("A mirror shows a ring on the left hand of a figure facing thee. Which of thy hands wears it? Think of the figure as a person.","Left","Right",false),
- ("Face north. Turn left twice and take a step backwards. Which way didst thou travel?","North","South",true),
- ("On a sign read from right to left: DLOG RO ECI. Which comes first?","Gold","Ice",false),
- ("Thy echo lies. It says the door is shut. What should ye do?","Walk through","Open the door",true),
- ("The order is flame, hammer, water. Which comes just before the water?","Hammer","Flame",true),
- ("The forge uses two coals a day. Six coals remain. How long can it burn?","Two days","Three days",false),
- ("Strike only the cold metal. One bar glows red. One is covered in frost.","The red bar","The frosty bar",false),
- ("A cart goes past four posts. How many spaces lie between the first and fourth?","Three","Four",true),
- ("Sing the missing beat. Long, short, short. Long, short…","Short","Long",true),
- ("A choir of six holds a note. Half stop for breath. How many sing?","Two","Three",false),
- ("The tune climbs two steps then falls one. Starting on five, where does it stop?","Six","Four",true),
- ("All twenty sing except the bell in thy hands. How many voices answer?","Twenty","Nineteen",false),
+ ("Four knocks. Two knocks. Halve it each time. What comes next?","One knock","Three knocks",true),
+ ("The bronze bell drops lower than the iron bell on the scale. Which is heavier?","Iron bell","Bronze bell",false),
+ ("A stamp prints letters backwards. What must it say to stamp SUN?","NUS","SUN",true),
+ ("Break the pattern at the fourth bell! Iron, brass, iron...","Brass","Iron",false),
+ ("Two buckets hold 3 cups each. Thou pourest 4 cups in. How many cups still fit?","One","Two",false),
+ ("Well One fills in 2 hours. Its twin takes 4. Which fills first?","Well One","The twin",true),
+ ("Water runs downhill. Red pipe slopes up. Blue pipe slopes down. Which way?","Red","Blue",false),
+ ("Each gear turns the next backwards. Turn gear 1 right. Which way turns gear 3?","Right","Left",true),
+ ("A mirror shows a ring on thy twin's left hand facing thee. Which hand of thine wears it?","Left","Right",false),
+ ("Face north. Turn left twice, then step backwards. Which way didst thou go?","North","South",true),
+ ("Read right to left: DLOG RO ECI. Which word comes first?","Gold","Ice",false),
+ ("Thine echo lies! It says the door is shut. What dost thou do?","Walk through","Open it",true),
+ ("The order is fire, hammer, water. What comes right before water?","Hammer","Fire",true),
+ ("The fire burns 2 coals a day. Thou hast 6 coals. How many days?","Two days","Three days",false),
+ ("Hit only the cold bar! One glows red. One is frosty.","Red bar","Frosty bar",false),
+ ("A cart rolls past 4 posts. How many gaps lie between post 1 and post 4?","Three","Four",true),
+ ("Finish the beat: Long, short, short. Long, short...","Short","Long",true),
+ ("Six singers hold a note. Half stop for air. How many still sing?","Two","Three",false),
+ ("Start on 5. Go up 2 steps, then down 1. Where art thou?","Six","Four",true),
+ ("All 20 bells sing, save the one in thy hand. How many answer?","Twenty","Nineteen",false),
 ];

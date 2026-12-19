@@ -1,30 +1,30 @@
 TWENTY BELOW    |    Windows x64    |    3.0 Complete True20 Edition
 
-Extract the entire folder. Start Twenty Below.exe. No installation, Rust toolchain or network connection is needed for play.
+Unzip the whole folder and start Twenty Below.exe. No install or internet needed!
 
-CHARACTER CREATION — 11 TRUE20 ROLE-PATHS
-Pick an empty slot, choose one of eleven True20 Fantasy Role-Paths across Warrior, Adept, Expert, and official multiclass hybrids:
+MAKE THY HERO — 11 TRUE20 ROLE-PATHS
+Pick an empty slot and choose from 11 Role-Paths (Warrior, Adept, Expert & hybrids):
 - Fighter, Defender, Frost-Reaver (Barbarian), Bell-Knight (Paladin), Frost-Strider (Ranger)
 - Wizard, Cleric, Mind-Seer (Psion)
 - Bell-Skald (Bard), Thief, Assassin
 
-Choose a Background (Human, Haffin, Dvegar, Alfar, Gnodar, or Orig'kar), cycle through 11 cohesive 4-head hero looks, optionally enable Ironbell Mode (no Conviction Rewind + harsher deep chill + Ironbell Ribbon), spend your six ability points, and choose your Virtue & Vice Nature. At Levels 5, 10, and 15, the Shrine offers curated branching Milestone choices!
+Pick thy Race (Human, Haffin, Dvegar, Alfar, Gnodar, or Orig'kar), 1 of 11 looks, 6 ability points, and thy Virtue & Vice. Want extra peril? Turn on Ironbell Mode (no Conviction Rewind, colder floors, Ironbell Ribbon). At Levels 5, 10, and 15, the Shrine gives thee branching Milestone picks!
 
-HEARTHCROSS — PERSISTENT SOCIAL TOWN & TOWN THREAT
-Hearthcross is a connected 13x11 winter town: Hugh (Lantern Inn), Elin (Shrine of the Thaw), Garrick (Kindling & Co.), Maren (Counting Vault), Hal (Market Square), Captain Bram (Watchpost), Vex (Guild Alley), Widow Martha (Bell-Ringer's Row), the Frozen Canal, and the Stronghouse. Exposing scams, rescuing trapped watchmen, stopping nighttime muggings, and returning Stronghouse heirlooms lower Town Threat — achieving Safe Curfew unlocks an extra Garrick discount, full Alchemical Belt stock, and an Express Lift Shortcut below Floor 10! Busk with Perform at the Inn or Market Square for silver and Attitude boosts.
+HEARTHCROSS — THY WINTER TOWN
+Roam a 13x11 town full of folk: Hugh (Lantern Inn), Elin (Shrine of the Thaw), Garrick (Kindling & Co.), Maren (Counting Vault), Hal (Market Square), Captain Bram (Watchpost), Vex (Guild Alley), Widow Martha (Bell-Ringer's Row), Frozen Canal, and Stronghouse. Stop scams, save watchmen, foil night muggers, and return heirlooms to drop Town Threat. Reach Safe Curfew for a Garrick sale, full Alchemical Belt stock, and an Express Lift below Floor 10! Play Perform songs at the Inn or Square for silver and Attitude boosts.
 
 YE OLDE FIELD GUIDE
-- Walk & Menus: W A S D, Arrow keys, or 8 4 2 6 (Dragon Quest / Final Fantasy cursor navigation)
-- Confirm / Use: E, Enter, Space, or 5 (number keys pick menu items)
-- Corner Minimap Toggle: N  |  Full Parchment Map: Tab (during Duel, Tab switches front target in multi-foe packs!)
-- Hero Sheet, Roll Ledger, Bestiary Stamp Book, Town Attitudes & Powers: I  |  Bandage: H
-- Discovery Book: J  |  Field Power / Talent: F  |  Wait: V  |  Inspect: L
-- Combat: Strike, Path Signature (Rage / Smite / Psychic Blast / Inspire / Aimed Shot / Fire Blast / Cure / Power Atk / Feint), Tactics & Alchemical Belt (Alchemist's Fire, Antitoxin, Warming Draught, Smoke Bomb), Guard, Conviction, Parley (plus Wild Empathy for Beasts!), Target Switch, Retreat, and Rewind
-- Click the live Die-Roll Ticker bar to toggle full True20 modifier breakdowns!
-- Camera motion: M  |  Pause / Back: Esc or 0  |  Right-click goes back
-- Controller: D-pad moves, A confirms, B goes back, X opens Map, Y opens Hero Sheet, Start pauses
+- Walk & Menus: W A S D, Arrows, or 8 4 2 6
+- Pick / Use: E, Enter, Space, or 5 (number keys pick menu items)
+- Minimap: N  |  Full Map: Tab (in a pack fight, Tab swaps thy target!)
+- Hero Sheet, Roll Log, Stamp Book, Town Folk & Powers: I  |  Bandage: H
+- Notes: J  |  Talent: F  |  Wait: V  |  Look: L
+- Fights: Strike, Path Move (Rage / Smite / Psychic Blast / Inspire / Aimed Shot / Fire Blast / Cure / Power Atk / Feint), Tactics & Belt (Alchemist's Fire, Antitoxin, Warming Draught, Smoke Bomb), Guard, Conviction, Parley (plus Wild Empathy for Beasts!), Target Switch, Retreat, and Rewind.
+- Click the live roll bar to show or hide True20 math!
+- Smooth/Instant steps: M  |  Pause / Back: Esc or 0  |  Right-click goes back
+- Controller: D-pad moves, A picks, B backs out, X maps, Y opens Hero, Start pauses
 
 SAVES
-Each action saves locally under %APPDATA%\Godot\app_userdata\Twenty Below\heroes. Loading any 1.0–2.5 hero migrates cleanly without losing progress.
+Thy deeds auto-save in %APPDATA%\Godot\app_userdata\Twenty Below\heroes. Old 1.0–2.5 heroes load cleanly with nothing lost.
 
-This Windows game is unsigned. The Public edition uses clean jointed miniatures and procedural stonework; the Personal edition adds 80 bespoke 3D models. See licenses/ for third-party notices.
+Verily, this Windows app is unsigned. Public uses clean miniatures and stone; Personal adds 80 custom 3D models. See licenses/ for third-party notices.
