@@ -951,3 +951,39 @@ fn true20_revised_compliance_fixes() {
     assert_eq!(rules::fatigue_label(3), "Exhausted");
     assert_eq!(rules::fatigue_label(4), "Unconscious");
 }
+
+#[test]
+fn fountains_always_restore_fatigue_and_scenes_report_odds() {
+    // 1. Fountains restore fatigue on first drink AND on repeat drinks (without re-granting one-time saint bonus)
+    let mut g = Game::new_path("Pip".into(), PathId::Fighter, 0, 1);
+    g.arrive(1);
+    g.pos = find(g.map(), 'F');
+    g.fatigue = 3;
+    let first = g.apply("use");
+    assert!(first.contains("Fatigue cleared"));
+    assert_eq!(g.fatigue, 0);
+    let conv_after_first = g.conviction;
+    g.fatigue = 3;
+    let second = g.apply("use");
+    assert!(second.contains("Fatigue cleared"));
+    assert_eq!(g.fatigue, 0);
+    assert_eq!(g.conviction, conv_after_first); // One-time saint bonus NOT duplicated!
+
+    // 2. Active scene view enriches every choice with trained/can_use/chance_pct/more_info
+    let mut s = Game::new_path("Bran".into(), PathId::Fighter, 0, 7);
+    s.pos = find(s.map(), 'M'); // Market Square Peddler
+    s.apply("use");
+    let v = s.view(String::new());
+    let choices = v["scene"]["choices"].as_array().unwrap();
+    assert!(!choices.is_empty());
+    // Truth-Reading power choice: Fighter doesn't know it -> can_use == false, chance_pct == 0
+    let truth = choices.iter().find(|c| c["id"] == "truth").unwrap();
+    assert_eq!(truth["can_use"], json!(false));
+    assert_eq!(truth["chance_pct"], json!(0));
+    assert!(truth["more_info"].as_str().unwrap().contains("DOST NOT KNOW"));
+    // Intimidate choice: Fighter IS trained -> trained == true, can_use == true, chance_pct > 0
+    let intim = choices.iter().find(|c| c["id"] == "shakedown").unwrap();
+    assert_eq!(intim["trained"], json!(true));
+    assert_eq!(intim["can_use"], json!(true));
+    assert!(intim["chance_pct"].as_i64().unwrap() > 0);
+}

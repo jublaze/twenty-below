@@ -30,6 +30,9 @@ var birth_skill:=0
 var ironbell_mode:=false
 var minimap_on:=true
 var show_roll_detail:=false
+var info_open:=false
+var info_panel:Control=null
+var preview_cache:Dictionary={}
 var target_ring:Node3D
 var paintings:ImageTexture
 const ATTRS=["Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"]
@@ -1043,11 +1046,13 @@ func sheet(title: String, detail: String, side := false, y := 215, columns := 2)
 	grid.add_theme_constant_override("v_separation",9)
 	grid.z_index=4
 	ui.add_child(grid)
-	label("Complete True20 Edition     •     v3.0" if overlay=="Roster" else ("D-pad Move   A Choose   B Back" if input_style=="controller" else "Arrows / WASD Move    •    Enter / E Choose    •    Esc Back"),Vector2(menu_x,628),menu_width,15,accent)
+	label("Complete True20 Edition     •     v3.0" if overlay=="Roster" else ("D-pad Move   A Choose   B Back" if input_style=="controller" else "Arrows/WASD Move   •   Enter/E Pick   •   L-Shift More Info   •   Esc Back"),Vector2(menu_x,628),menu_width,14,accent)
 
 func sync_ui():
 	set_view()
 	codex_spin=null
+	info_panel=null
+	info_open=false
 	for child in ui.get_children():
 		ui.remove_child(child)
 		child.queue_free()
@@ -1125,7 +1130,13 @@ func sync_ui():
 		option("Next look ›","nextlook")
 		option("Abilities ›","origins",true)
 		option("Back","roster")
-		label(PATH_DESC.get(path_id,""),Vector2(menu_x,578),menu_width,15,GOLD)
+		label(PATH_DESC.get(path_id,""),Vector2(menu_x,566),menu_width,14,GOLD)
+		var psh:Dictionary=preview_for_path(path_id)
+		if not psh.is_empty():
+			var flist:PackedStringArray=[]
+			for f in psh.get("feats",[]):
+				if flist.size()<4:flist.append(str(f.name))
+			label("Starting Feats: "+", ".join(flist)+"   (Press L-Shift for details!)",Vector2(menu_x,588),menu_width,13,COOL)
 	elif overlay=="Confirm":
 		sheet("Erase this hero?",saves[slot-1]+"\nAlas, this tale will be lost.",true,263)
 		option("Keep save","roster")
@@ -1211,6 +1222,229 @@ func highlight():
 			st.content_margin_right=10
 			b.add_theme_stylebox_override("normal",st)
 			b.self_modulate=Color.WHITE
+	if info_open:render_more_info()
+
+func d20_chance(bonus:int,dc:int)->int:
+	return clampi(21-(dc-bonus),0,20)*5
+
+func attack_chance(atk:int,def:int)->int:
+	return clampi(21-(def-atk),1,19)*5
+
+func preview_for_path(pid:String)->Dictionary:
+	var key:String="%s|%s"%[pid,draft_csv()]
+	if preview_cache.has(key):return preview_cache[key]
+	var res:=exchange("preview %s %s"%[pid,draft_csv()])
+	if res.has("sheet"):
+		preview_cache[key]=res.sheet
+		return res.sheet
+	return {}
+
+func skill_entry(sname:String)->Dictionary:
+	if state.is_empty() or not state.has("sheet"):return {}
+	for sk in state.sheet.get("skills",[]):
+		if str(sk.get("id","")).to_lower()==sname.to_lower() or str(sk.get("name","")).to_lower()==sname.to_lower():
+			return sk
+	return {}
+
+func more_info_for(idx:int)->Dictionary:
+	if idx<0 or idx>=keys.size():return {}
+	var cmd:String=str(keys[idx])
+	var b:Button=key_buttons[idx]
+	var raw_label:String=str(b.get_meta("label",cmd))
+	var explicit:String=str(b.get_meta("info",""))
+	if explicit!="":
+		return {"title":raw_label,"body":explicit}
+	# Character Creation: 11 Role-Paths
+	if cmd in PATH_LIST:
+		var psh:Dictionary=preview_for_path(cmd)
+		if not psh.is_empty():
+			var lines:PackedStringArray=[]
+			lines.append("%s  (%s)  •  Core: %s"%[psh.path_name,psh.role,psh.core_ability])
+			lines.append(str(psh.get("core_desc","")))
+			lines.append("\nStarting Feats & Powers:")
+			for f in psh.get("feats",[]):
+				lines.append("• %s: %s"%[f.name,f.summary])
+			var sks:PackedStringArray=[]
+			for sk in psh.get("skills",[]):
+				if int(sk.get("ranks",0))>0:sks.append(str(sk.name))
+			lines.append("\nTrained Skills: "+", ".join(sks))
+			if psh.get("gear",[]).size()>0:
+				lines.append("Starting Weapon: %s"%str(psh.gear[0].name))
+			return {"title":str(psh.path_name)+" — Path Guide","body":"\n".join(lines)}
+	if cmd=="nextbg":
+		var psh:Dictionary=preview_for_path(path_id)
+		return {"title":"Race: "+BG_NAMES[bg_idx],"body":str(psh.get("background_traits","Choose thy hero's people."))+"\n\nClick or press Enter to cycle through all 6 True20 races."}
+	if cmd=="toggle_ironbell":
+		return {"title":"Ironbell Mode","body":"A tougher quest for brave delvers!\n\n• Every floor is +1 colder.\n• Conviction Rewind is turned OFF.\n• Earn an Ironbell badge if thou dost ring all 20 bells."}
+	if cmd.begins_with("gift"):
+		var gi:=int(cmd.substr(4))
+		var gdesc:=[
+			"Dodge Focus: +1 Defense all the time. Harder for foes to hit thee!",
+			"Wealthy: +4 Wealth score. Higher daily bank interest and richer payouts.",
+			"Great Fortitude: +2 Fortitude saves. Helps resist poison, cold & ghoul claws.",
+			"Iron Will: +2 Will saves. Helps resist mind tricks & Adept casting fatigue!",
+			"Lightning Reflexes: +2 Reflex saves. Helps dodge traps & dragon breath.",
+			"Connected: +2 Diplomacy & Gather Info in Hearthcross town."
+		]
+		return {"title":START_FEATS[clampi(gi,0,gdesc.size()-1)],"body":gdesc[clampi(gi,0,gdesc.size()-1)]+"\n\nHuman heroes get this bonus feat at Level 1!"}
+	if cmd.begins_with("study"):
+		var si:=int(cmd.substr(5))
+		var sdesc:=[
+			"Survival (WIS): Brave the bitter cold, track foes, and calm beasts.",
+			"Search (INT): Spot glass traps, hidden chests, and secret nooks.",
+			"Sense Motive (WIS): Size up foes in battle, spot Doubles & catch scams.",
+			"Diplomacy (CHA): Talk past intelligent foes and win over townsfolk.",
+			"Medicine (WIS): Treat wounds, frostbite, and injured scouts.",
+			"Stealth (DEX): Sneak past patrols and open fights with Sneak Attack!"
+		]
+		return {"title":START_SKILLS[clampi(si,0,sdesc.size()-1)],"body":sdesc[clampi(si,0,sdesc.size()-1)]+"\n\nGrants full trained ranks (Level + 3) in this skill!"}
+	if cmd in ["next_virtue","next_vice"]:
+		return {"title":"Thy True20 Nature","body":"Following thy Virtue or Vice in encounters restores +1 Conviction!\n\nVirtue: %s\nVice: %s"%[VIRTUE_NAMES[virtue_idx],VICE_NAMES[vice_idx]]}
+	# Combat & Tactics live odds!
+	var f:Dictionary=state.get("foe",{}) if state.get("foe") is Dictionary else {}
+	var atk:int=int(state.get("attack",0))
+	var fdef:int=int(f.get("defense",12))
+	var flv:int=int(f.get("level",1))
+	var fwill:int=int(f.get("will",0))
+	if cmd=="attack" and not f.is_empty():
+		var pct:=attack_chance(atk,fdef)
+		return {"title":"Strike","body":"Swing thy weapon at %s!\n\nThy Attack: %+d vs Defense %d  →  %d%% chance to hit.\n(Nat 20 always hits; Nat 1 always misses.)"%[f.get("name","foe"),atk,fdef,pct]}
+	if cmd=="power_attack" and not f.is_empty():
+		var pct:=attack_chance(atk-2,fdef)
+		return {"title":"Power Attack (True20 1-for-1)","body":"Trade Attack accuracy for extra Damage (1-for-1; scales up to -5/+5 with Power Attack feat).\n\nEstimated hit chance: ~%d%% vs Defense %d."%[pct,fdef]}
+	if cmd=="defensive" and not f.is_empty():
+		var pct:=attack_chance(atk-2,fdef)
+		return {"title":"Defensive Attack (-2 Atk / +2 Def)","body":"Fight cautiously! Take -2 Attack to gain +2 Defense this round.\n\nHit chance: %d%% vs Defense %d."%[pct,fdef]}
+	if cmd=="all_out" and not f.is_empty():
+		var pct:=attack_chance(atk+2,fdef)
+		return {"title":"All-Out Attack (+2 Atk / -2 Def)","body":"Throw caution to the wind! Gain +2 Attack (+3 with feat) for -2 Defense this round.\n\nHit chance: %d%% vs Defense %d."%[pct,fdef]}
+	if cmd=="accurate" and not f.is_empty():
+		var pct:=attack_chance(atk+2,fdef)
+		return {"title":"Accurate Attack (+2 Atk / -2 Dmg)","body":"Aim for a gap in armor! Gain +2 Attack (+3 with feat) for -2 Damage this round.\n\nHit chance: %d%% vs Defense %d."%[pct,fdef]}
+	if cmd=="guard" and not f.is_empty():
+		var pct:=attack_chance(atk-3,fdef)
+		return {"title":"Guard (+4/+6/+8 Defense)","body":"Brace behind thy guard! +4 Defense (+6/+8 with Improved Defense) and blocks foe specials.\n\nCounter-jab hit chance: %d%%."%[pct]}
+	if cmd=="maneuver feint" and not f.is_empty():
+		var sk:=skill_entry("bluff")
+		var bon:int=int(sk.get("total",0))
+		var dc:int=10+int(flv/2)+maxi(fwill,0)
+		var tr:String="Trained" if int(sk.get("ranks",0))>0 else "Untrained"
+		return {"title":"Feint (Bluff)","body":"Trick the foe to make them Flat-footed on thy next hit (enables Sneak Attack!).\n\nBluff (%s): %+d vs DC %d  →  %d%% chance."%[tr,bon,dc,d20_chance(bon,dc)]}
+	if cmd=="maneuver demoralize" and not f.is_empty():
+		var sk:=skill_entry("intimidate")
+		var bon:int=int(sk.get("total",0))
+		var dc:int=10+int(flv/2)+maxi(fwill,0)
+		var tr:String="Trained" if int(sk.get("ranks",0))>0 else "Untrained"
+		return {"title":"Demoralize (Intimidate)","body":"Rattle the foe! On success, foe is Shaken (-2 Attack & Defense).\n\nIntimidate (%s): %+d vs DC %d  →  %d%% chance."%[tr,bon,dc,d20_chance(bon,dc)]}
+	if cmd=="maneuver assess" and not f.is_empty():
+		var sk:=skill_entry("sense_motive")
+		var bon:int=int(sk.get("total",0))
+		var dc:int=10+int(flv/2)
+		var tr:String="Trained" if int(sk.get("ranks",0))>0 else "Untrained"
+		return {"title":"Assess Foe (Sense Motive)","body":"Study thy foe's weak spots! Reveals exact Fort/Ref/Will Saves in thy Codex and grants +2 Insight on thy next attack.\n\nSense Motive (%s): %+d vs DC %d  →  %d%% chance."%[tr,bon,dc,d20_chance(bon,dc)]}
+	if cmd=="maneuver trip" and not f.is_empty():
+		var dc:int=10+maxi(int(f.get("attack",0)),int(f.get("fort",0)))
+		return {"title":"Trip (Prone & Stunned)","body":"Sweep the foe off its feet! On success, foe falls Prone and skips its hit back.\n\nTarget DC: %d."%dc}
+	if cmd=="maneuver pin" and not f.is_empty():
+		var pct:=attack_chance(atk,fdef)
+		return {"title":"Ranged Pin (Frost-Strider)","body":"Pin the foe's cloak with an arrow! Foe is Flat-footed & Stunned (no hit back).\n\nBow Atk %+d vs Def %d  →  %d%% chance."%[atk,fdef,pct]}
+	if cmd=="maneuver fascinate" and not f.is_empty():
+		var sk:=skill_entry("perform")
+		var bon:int=int(sk.get("total",0))
+		var dc:int=10+int(flv/2)+maxi(fwill,0)
+		return {"title":"Fascinate (Perform)","body":"Hook the foe with thy song! Foe skips its turn (-2 Defense, +4 to Parley).\n\nPerform: %+d vs DC %d  →  %d%% chance."%[bon,dc,d20_chance(bon,dc)]}
+	if cmd.begins_with("parley ") and not f.is_empty():
+		var app:=cmd.substr(7)
+		var sk_id:String="diplomacy" if app in ["diplomacy","bribe"] else ("survival" if app=="empathy" else app)
+		var sk:=skill_entry(sk_id)
+		var bon:int=int(sk.get("total",0))+(6 if app=="bribe" else 0)
+		var tr:String="Trained" if int(sk.get("ranks",0))>0 else "Untrained"
+		var dc:int=15+int(flv/2)
+		return {"title":"Parley ("+app.capitalize()+")","body":"Win the fight with words instead of blades! Beat DC by 5+ to shift Attitude two steps and clear the room.\n\nSkill (%s): %+d vs ~DC %d  →  ~%d%% chance."%[tr,bon,dc,d20_chance(bon,dc)]}
+	if cmd.begins_with("cast "):
+		var pid:=cmd.substr(5)
+		for p in state.get("sheet",{}).get("powers",[]):
+			if str(p.get("id",""))==pid:
+				var will:int=int(state.sheet.get("will",0))
+				var fdc:int=int(p.get("fatigue_dc",11))
+				var fpct:int=d20_chance(will,fdc) if bool(p.get("fatiguing",true)) else 100
+				var aoe:String="Hits ALL standing foes!\n" if bool(p.get("aoe",false)) else ""
+				return {"title":str(p.name)+" (Supernatural Power)","body":aoe+"Power Bonus: %+d   •   Save DC: %d\nFatigue Save: Will %+d vs DC %d  →  %d%% chance to stay Fresh."%[int(p.get("bonus",0)),int(state.sheet.get("power_dc",11)),will,fdc,fpct]}
+	if cmd=="use" and overlay=="Spring":
+		return {"title":"Drink from the Spring","body":"Fountains ALWAYS clear thy Fatigue back to 0!\nOn thy first drink on each floor, the Saint also heals a wound, warms thee to 100%, and gives a special gift."}
+	var tip:String=b.tooltip_text
+	if tip!="":
+		return {"title":raw_label,"body":tip}
+	return {"title":raw_label,"body":"Highlight any option and press Enter or E to choose it."}
+
+func close_more_info():
+	info_open=false
+	if is_instance_valid(info_panel):
+		info_panel.queue_free()
+	info_panel=null
+
+func toggle_more_info():
+	if info_open:
+		close_more_info()
+		return
+	if keys.is_empty():return
+	info_open=true
+	render_more_info()
+
+func render_more_info():
+	if is_instance_valid(info_panel):
+		info_panel.queue_free()
+		info_panel=null
+	var data:Dictionary=more_info_for(selection)
+	if data.is_empty():
+		info_open=false
+		return
+	var box:=Control.new()
+	box.z_index=35
+	box.mouse_filter=Control.MOUSE_FILTER_STOP
+	ui.add_child(box)
+	info_panel=box
+	var px:float=42.0 if menu_x>300 else 650.0
+	var py:float=96.0
+	var pw:float=540.0
+	var ph:float=450.0
+	var bg:=Panel.new()
+	bg.position=Vector2(px,py)
+	bg.size=Vector2(pw,ph)
+	var st:=StyleBoxFlat.new()
+	st.bg_color=Color("0b1622f5")
+	st.border_color=GOLD
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(10)
+	st.shadow_size=12
+	st.shadow_color=Color(0,0,0,0.65)
+	bg.add_theme_stylebox_override("panel",st)
+	box.add_child(bg)
+	var tl:=Label.new()
+	tl.text=str(data.get("title","More Info"))
+	tl.position=Vector2(px+22,py+18)
+	tl.size=Vector2(pw-44,34)
+	tl.add_theme_font_override("font",serif)
+	tl.add_theme_font_size_override("font_size",22)
+	tl.add_theme_color_override("font_color",GOLD)
+	box.add_child(tl)
+	var bl:=Label.new()
+	bl.text=str(data.get("body",""))
+	bl.position=Vector2(px+22,py+62)
+	bl.size=Vector2(pw-44,ph-108)
+	bl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	bl.add_theme_font_override("font",serif)
+	bl.add_theme_font_size_override("font_size",17)
+	bl.add_theme_color_override("font_color",PALE)
+	box.add_child(bl)
+	var fl:=Label.new()
+	fl.text="Left Shift or Esc: Close   •   Arrows: Inspect other choices"
+	fl.position=Vector2(px+22,py+ph-36)
+	fl.size=Vector2(pw-44,24)
+	fl.add_theme_font_override("font",serif)
+	fl.add_theme_font_size_override("font_size",14)
+	fl.add_theme_color_override("font_color",COOL)
+	box.add_child(fl)
 
 const LIGHT:=Color("fff0ce")
 const Art=preload("res://engraving.gd")
@@ -1569,7 +1803,7 @@ func maneuvers_page():
 	option("Power Atk (−Atk/+Dmg)","power_attack",true)
 	option("Defensive (−2/+2 Def)","defensive")
 	option("All-Out (+2/−2 Def)","all_out")
-	option("Accurate (+2/−1 Dmg)","accurate")
+	option("Accurate (+2/−2 Dmg)","accurate")
 	option("Feint (Flat-footed)","maneuver feint")
 	option("Demoralize (Shaken)","maneuver demoralize")
 	option("Assess Foe (Saves)","maneuver assess")
@@ -1808,8 +2042,8 @@ func small_scene(title:String,detail:String,side:=true):
 func spring_choice():
 	var i:=(int(state.depth)-1)%14
 	var sayings:=["The lady is stone. The water, less so.","She laughs. A silver coin pops out of thy ear.","Thy reflection runs away. Thou art still here.","The water boils. Yet it feels cold.","A single tear runs uphill.","Even thy boots stop squeaking.","A tiny voice asks if the coast is clear.","Someone has left a wet sock on the altar.","Thy face in the pool is twenty years older.","The water sings. It knows the rude verse.","A hand rises from the pool. It waves politely.","The stone shakes. A small fish looks ashamed.","She holds an empty bell. It rings for thee.","The lady sleeps. Thy reflection is wide awake."]
-	small_scene("Saint of "+SAINT[i],"Lo! A fountain!\n"+sayings[i])
-	option("Drink thereof","use",true)
+	small_scene("Saint of "+SAINT[i],"Lo! A fountain!\n"+sayings[i]+("\n(Already blessed — still clears Fatigue!)" if state.floor.drank else "\n(Clears Fatigue, heals & gives a Saint's gift!)"))
+	option("Drink (Clear Fatigue)" if state.floor.drank else "Drink thereof","use",true)
 	option("Leave it be","backui")
 
 func crier():
@@ -1949,11 +2183,20 @@ func service():
 			sheet(sc.get("title","A Meeting"),body,true,312,1)
 			for ch in sc.get("choices",[]):
 				var tag:String=""
-				if ch.get("dc",0)>0:tag=" [DC %d]"%int(ch.dc)
+				var can_use:bool=bool(ch.get("can_use",true))
+				var tr:bool=bool(ch.get("trained",true))
+				var pct:int=int(ch.get("chance_pct",100))
+				if not can_use:
+					tag=" [Need Power]" if ch.get("power_name") else " [Untrained!]"
+				elif int(ch.get("dc",0))>0:
+					tag=" [%d%%]"%pct if tr else " [Untrained %d%%]"%pct
 				if ch.get("virtue"):tag+=" (%s)"%String(ch.virtue).capitalize()
 				elif ch.get("vice"):tag+=" (%s)"%String(ch.vice).capitalize()
-				option(ch.label+tag,ch.id,keys.is_empty())
+				option(ch.label+tag,ch.id,keys.is_empty() and can_use)
 				key_buttons[-1].tooltip_text=ch.get("detail","")
+				key_buttons[-1].set_meta("info",str(ch.get("more_info",ch.get("detail",""))))
+				if not can_use:
+					key_buttons[-1].modulate=Color(0.72,0.72,0.78,0.88)
 			option("Step away","close")
 			return
 		"Post","Lamp","After":
@@ -2130,12 +2373,20 @@ func _unhandled_input(event:InputEvent):
 		sync_ui()
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_SHIFT:
+		if not (edit and edit.has_focus()) and not keys.is_empty():
+			toggle_more_info()
+			get_viewport().set_input_as_handled()
+			return
 	var cmd:=command_for(event)
 	if cmd=="":return
 	if edit and edit.has_focus():
 		if cmd=="cancel":edit.release_focus()
 		return
 	get_viewport().set_input_as_handled()
+	if info_open and cmd=="cancel":
+		close_more_info()
+		return
 	if cmd.begins_with("choice"):
 		var n:=int(cmd.substr(6))-1
 		if n>=0 and n<keys.size():command(keys[n])
@@ -2405,10 +2656,7 @@ func strike(cmd: String):
 		for ef in extra_foes:
 			if is_instance_valid(ef): animate(ef, "Attack")
 		if enemy.has_method("thrust"):enemy.thrust()
-		var response:=create_tween()
-		var base:=enemy.position
-		response.tween_property(enemy,"position",base-facing*(.75 if enemy.get_meta("height",1.65)<1.3 else 1.04),0.22)
-		response.tween_property(enemy,"position",base,0.29)
+		world.foe_attack_choreo(enemy, facing)
 		await get_tree().create_timer(0.22).timeout
 		if state.msg.contains("Foe hits"):
 			animate(hero,"26_",false)
@@ -2477,7 +2725,7 @@ func command(cmd: String):
 						await command(key)
 						break
 		return
-	if cmd=="use" and overlay=="" and not state.is_empty() and state.tile=="F" and not state.floor.drank:
+	if cmd=="use" and overlay=="" and not state.is_empty() and state.tile=="F":
 		overlay="Spring"
 		sync_ui()
 		return

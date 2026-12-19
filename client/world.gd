@@ -95,6 +95,7 @@ func glow_at(p: Vector3, rgb: int, power: float, radius: float):
 	lights.append(light)
 
 func _process(dt: float):
+	tick_foe_anims(dt)
 	var t := Time.get_ticks_msec() * 0.001
 	if is_instance_valid(beacon):beacon.position.y=1.7+sin(t*1.88)*0.058
 	for i in frost_lights.size():
@@ -489,6 +490,50 @@ func prop_model(key:String,parent:Node3D,pos:Vector3,target_h:float,yaw:float=0.
 		actor.position=Vector3(-bounds.get_center().x*factor,-bounds.position.y*factor,-bounds.get_center().z*factor)
 	return holder
 
+const HEAD_SCALE := {
+	"local0": 0.62, "local1": 0.62, "npc_vex": 0.66, "local2": 0.68,
+	"local5": 0.70, "pip": 0.72, "npc_bram": 0.72, "alley_rogue": 0.76,
+	"fighter": 0.82, "regis": 0.86, "alyssa": 0.90, "wizard": 0.90, "orinda": 0.92,
+	"urban_footpad": 1.10, "urban_cutpurse": 1.18, "urban_cultist": 1.18,
+	"urban_watchman": 1.20, "hero_psion": 1.22,
+}
+
+func normalize_head_scale(actor: Node3D, key: String):
+	var hs: float = float(HEAD_SCALE.get(key, 1.0))
+	if absf(hs - 1.0) < 0.01:
+		return
+	var skels := actor.find_children("*", "Skeleton3D", true, false)
+	if skels.is_empty():
+		return
+	var head_names: Array[String] = []
+	for s_node in skels:
+		var skel: Skeleton3D = s_node as Skeleton3D
+		for bi in skel.get_bone_count():
+			var bname: String = skel.get_bone_name(bi)
+			var low: String = bname.to_lower()
+			if "head" in low and "end" not in low and "top" not in low:
+				var rest := skel.get_bone_rest(bi)
+				rest.basis = rest.basis.scaled(Vector3.ONE * hs)
+				skel.set_bone_rest(bi, rest)
+				skel.set_bone_pose_scale(bi, Vector3.ONE * hs)
+				head_names.append(low)
+				break
+	if head_names.is_empty():
+		return
+	for p_node in actor.find_children("*", "AnimationPlayer", true, false):
+		var player: AnimationPlayer = p_node as AnimationPlayer
+		for aname in player.get_animation_list():
+			var anim: Animation = player.get_animation(aname)
+			if not anim:
+				continue
+			for ti in range(anim.get_track_count() - 1, -1, -1):
+				if anim.track_get_type(ti) == Animation.TYPE_SCALE_3D:
+					var tp: String = str(anim.track_get_path(ti)).to_lower()
+					for hn in head_names:
+						if hn in tp:
+							anim.remove_track(ti)
+							break
+
 func model(key: String, p: Vector3) -> Node3D:
 	var root := anchor(p)
 	var path := ProjectSettings.globalize_path("res://../.private/"+key+".glb")
@@ -496,6 +541,7 @@ func model(key: String, p: Vector3) -> Node3D:
 		var actor:=actor_for(key,path)
 		if actor:
 			root.add_child(actor)
+			normalize_head_scale(actor, key)
 			var players:=actor.find_children("*","AnimationPlayer",true,false)
 			if not players.is_empty():root.set_meta("player",players[0])
 			return root
@@ -707,7 +753,111 @@ func alcove(p:Vector3,x:int,y:int,depth:int):
 	glow_at(feature-out*0.9+Vector3.UP*0.61,0x389aca,0.9,2.7)
 
 var hero_index:=0
+var animated_foes: Array[Dictionary] = []
+var foe_anim_t: float = 0.0
 const HEIGHTS=[1.42,1.32,1.79,1.5,1.76,1.94,1.83,1.52,1.74,1.97,1.91,2.04,1.76,1.90,1.57,.76,1.15,1.75,1.0,1.55,1.72,1.78,1.68]
+
+func foe_archetype(kind: int, level: int) -> String:
+	if kind in [15, 18]: return "skitter"
+	if kind == 16: return "prowl"
+	if kind in [4, 13, 14]: return "flyer"
+	if kind in [5, 9, 10, 11]: return "brute"
+	if kind in [8, 12, 17, 22]: return "undead"
+	if kind in [2, 3, 6, 21] or (kind == 0 and level == 20): return "guard"
+	return "trickster"
+
+func register_foe_anim(figure: Node3D, visual: Node3D, kind: int, level: int):
+	var arch := foe_archetype(kind, level)
+	figure.set_meta("archetype", arch)
+	var speed: float = float({"skitter": 1.65, "prowl": 1.25, "flyer": 1.15, "brute": 0.62, "undead": 0.78, "trickster": 1.38, "guard": 0.92}.get(arch, 1.0))
+	if figure.has_meta("player"):
+		var player: AnimationPlayer = figure.get_meta("player")
+		player.speed_scale = speed
+	animated_foes.append({
+		"root": figure,
+		"vis": visual,
+		"base_y": visual.position.y,
+		"base_x": visual.position.x,
+		"arch": arch,
+		"phase": float(kind) * 1.17 + float(level) * 0.31,
+	})
+
+func foe_attack_choreo(figure: Node3D, facing: Vector3):
+	if not is_instance_valid(figure):
+		return
+	var arch: String = str(figure.get_meta("archetype", "trickster"))
+	var base: Vector3 = figure.position
+	var side: Vector3 = facing.cross(Vector3.UP)
+	var dist: float = 0.75 if float(figure.get_meta("height", 1.65)) < 1.3 else 1.04
+	var tw := figure.create_tween()
+	match arch:
+		"skitter":
+			tw.tween_property(figure, "position", base - facing * (dist * 0.9) + Vector3.UP * 0.34, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(figure, "position", base - facing * (dist * 1.05), 0.08)
+			tw.tween_property(figure, "position", base, 0.24)
+		"flyer":
+			tw.tween_property(figure, "position", base + Vector3.UP * 0.42 + facing * 0.18, 0.12)
+			tw.tween_property(figure, "position", base - facing * (dist * 1.12) + Vector3.UP * 0.10, 0.14).set_trans(Tween.TRANS_CUBIC)
+			tw.tween_property(figure, "position", base, 0.28)
+		"brute":
+			tw.tween_property(figure, "position", base + facing * 0.16 + Vector3.UP * 0.12, 0.15)
+			tw.tween_property(figure, "position", base - facing * (dist * 0.95) - Vector3.UP * 0.05, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+			tw.tween_property(figure, "position", base, 0.32)
+		"undead":
+			tw.tween_property(figure, "position", base + side * 0.22 - facing * (dist * 0.5), 0.12)
+			tw.tween_property(figure, "position", base - facing * (dist * 1.05), 0.12)
+			tw.tween_property(figure, "position", base, 0.28)
+		"prowl":
+			tw.tween_property(figure, "position", base - Vector3.UP * 0.08 + facing * 0.14, 0.10)
+			tw.tween_property(figure, "position", base - facing * (dist * 1.18) + Vector3.UP * 0.18, 0.14).set_trans(Tween.TRANS_QUAD)
+			tw.tween_property(figure, "position", base, 0.28)
+		"trickster":
+			tw.tween_property(figure, "position", base - side * 0.24 - facing * (dist * 0.4), 0.09)
+			tw.tween_property(figure, "position", base + side * 0.14 - facing * (dist * 1.0), 0.11)
+			tw.tween_property(figure, "position", base, 0.26)
+		_:
+			tw.tween_property(figure, "position", base - facing * dist, 0.20)
+			tw.tween_property(figure, "position", base, 0.28)
+
+func tick_foe_anims(delta: float):
+	if animated_foes.is_empty():
+		return
+	foe_anim_t += delta
+	for i in range(animated_foes.size() - 1, -1, -1):
+		var e: Dictionary = animated_foes[i]
+		var root: Node3D = e.root
+		var vis: Node3D = e.vis
+		if not is_instance_valid(root) or not is_instance_valid(vis):
+			animated_foes.remove_at(i)
+			continue
+		if not root.visible:
+			continue
+		var t: float = foe_anim_t + float(e.phase)
+		var by: float = float(e.base_y)
+		var bx: float = float(e.base_x)
+		match str(e.arch):
+			"skitter":
+				vis.position.x = bx + sin(t * 7.2) * 0.065
+				vis.position.y = by + absf(sin(t * 7.2)) * 0.03
+				vis.rotation.z = sin(t * 7.2) * 0.08
+			"prowl":
+				vis.position.y = by + sin(t * 3.2) * 0.025
+				vis.rotation.x = 0.06 + sin(t * 2.4) * 0.05
+			"flyer":
+				vis.position.y = by + 0.16 + sin(t * 3.1) * 0.11
+				vis.rotation.z = sin(t * 1.9) * 0.10
+				vis.rotation.x = sin(t * 3.1) * 0.06
+			"brute":
+				vis.position.y = by + absf(sin(t * 1.5)) * 0.03
+				vis.rotation.z = sin(t * 1.5) * 0.07
+			"undead":
+				vis.rotation.z = 0.10 + sin(t * 2.1) * 0.06
+				vis.rotation.y = sin(t * 4.8) * 0.06
+			"trickster":
+				vis.position.y = by + absf(sin(t * 5.0)) * 0.045
+				vis.rotation.y = sin(t * 3.6) * 0.12
+			"guard":
+				vis.rotation.x = sin(t * 2.2) * 0.035
 
 func add_kobold_crown(root:Node3D,height:float):
 	var crown:=anchor(Vector3.UP*(height+0.02))
@@ -767,6 +917,8 @@ func creature(kind:int,level:int)->Node3D:
 					player.play(clip)
 					player.advance(0.0)
 					break
+			if figure.get_child_count()>0 and figure.get_child(0) is Node3D:
+				register_foe_anim(figure, figure.get_child(0) as Node3D, kind, level)
 			return figure
 		figure.queue_free()
 	if kind>=19:

@@ -495,7 +495,7 @@ impl Game {
                     SAINTS[(d - 1) % 14]
                 )
             }
-            'F' => "The spring is still now.",
+            'F' => "Cool spring water flows. Press E to drink & clear Fatigue.",
             'B' if self.bells >= d => {
                 "Empty stand. Find the lift, or pull thy return cord."
             }
@@ -684,6 +684,7 @@ impl Game {
                 self.water += 2;
                 self.health.recover();
                 self.fatigue = 0;
+                self.health.unconscious = false;
                 self.heat = 100;
                 let bonus = match (d - 1) % 4 {
                     0 => {
@@ -703,7 +704,13 @@ impl Game {
                         "+1 bandage!"
                     }
                 };
-                format!("Huzzah! Warm again and healed one wound. {bonus}")
+                format!("Huzzah! Warm again, Fatigue cleared & healed a wound. {bonus}")
+            }
+            'F' => {
+                self.fatigue = 0;
+                self.health.unconscious = false;
+                self.water = self.water.max(1);
+                text("Cool spring water washes thy tiredness away! (Fatigue cleared)")
             }
             'Q' => {
                 self.journey.leads[d] = true;
@@ -1732,10 +1739,89 @@ impl Game {
             foe_roster.push(json!({"idx": i + 1, "name": fl.name, "level": fl.level, "status": fl.track.label(), "active": false}));
         }
         o.insert("foes_list".into(), json!(foe_roster));
-        o.insert(
-            "scene".into(),
-            serde_json::to_value(&self.hero.active_scene).unwrap_or(Value::Null),
-        );
+        let scene_val = if let Some(sc) = &self.hero.active_scene {
+            let enriched_choices: Vec<Value> = sc
+                .choices
+                .iter()
+                .map(|ch| {
+                    let mut v = serde_json::to_value(ch).unwrap_or(Value::Null);
+                    let (skill_name, power_name, trained, trained_only, can_use, bonus) =
+                        if let Some(pw) = ch.power {
+                            let known = self.knows_power(pw);
+                            let b = if known { self.power_bonus(pw) } else { 0 };
+                            (None, Some(pw.name()), known, true, known, b)
+                        } else if let Some(sk) = ch.skill {
+                            let tr = self.skill_ranks(sk) > 0;
+                            let to = sk.trained_only();
+                            let cu = !to || tr;
+                            let b = self.skill_total(sk);
+                            (Some(sk.name()), None, tr, to, cu, b)
+                        } else {
+                            (None, None, true, false, true, 0)
+                        };
+                    let chance_pct = if !can_use {
+                        0
+                    } else if ch.dc <= 0 {
+                        100
+                    } else {
+                        ((21 - (ch.dc - bonus)).clamp(0, 20)) * 5
+                    };
+                    let more_info = if let Some(pn) = power_name {
+                        if can_use {
+                            format!(
+                                "{}\n\nPower: {} (Known)\nThy bonus: {:+} vs DC {}  →  {}% chance",
+                                ch.detail, pn, bonus, ch.dc, chance_pct
+                            )
+                        } else {
+                            format!(
+                                "{}\n\nPower: {} — THOU DOST NOT KNOW THIS POWER.\nPick another way, or earn it on an Adept path!",
+                                ch.detail, pn
+                            )
+                        }
+                    } else if let Some(sn) = skill_name {
+                        let status = if trained {
+                            "Trained"
+                        } else if trained_only {
+                            "UNTRAINED (Trained-Only! Cannot use)"
+                        } else {
+                            "Untrained (usable with ability score only)"
+                        };
+                        if can_use {
+                            format!(
+                                "{}\n\nSkill: {} ({})\nThy bonus: {:+} vs DC {}  →  {}% chance",
+                                ch.detail, sn, status, bonus, ch.dc, chance_pct
+                            )
+                        } else {
+                            format!(
+                                "{}\n\nSkill: {} ({})\nThou needest training in {} (or Expert's Expertise!) to try this.",
+                                ch.detail, sn, status, sn
+                            )
+                        }
+                    } else {
+                        format!("{}\n\nNo die roll needed (100% certain).", ch.detail)
+                    };
+                    if let Some(m) = v.as_object_mut() {
+                        m.insert("skill_name".into(), json!(skill_name));
+                        m.insert("power_name".into(), json!(power_name));
+                        m.insert("trained".into(), json!(trained));
+                        m.insert("trained_only".into(), json!(trained_only));
+                        m.insert("can_use".into(), json!(can_use));
+                        m.insert("bonus".into(), json!(bonus));
+                        m.insert("chance_pct".into(), json!(chance_pct));
+                        m.insert("more_info".into(), json!(more_info));
+                    }
+                    v
+                })
+                .collect();
+            let mut sv = serde_json::to_value(sc).unwrap_or(Value::Null);
+            if let Some(sm) = sv.as_object_mut() {
+                sm.insert("choices".into(), json!(enriched_choices));
+            }
+            sv
+        } else {
+            Value::Null
+        };
+        o.insert("scene".into(), scene_val);
         let d = self.depth;
         if d > 0 {
             o.insert("warden_kind".into(), json!(Foe::new(d as i32, true).kind));
